@@ -523,17 +523,20 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
             '</div>'
         );
 
-        $('#bt_geelyconnect_download_captcha').off('click').on('click', function () {
+        $('#bt_geelyconnect_download_captcha').off('click').on('click', function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
             var html = buildCaptchaHelperHtml(captchaId);
-            var blob = new Blob([html], {type: 'text/html;charset=utf-8'});
+            // Use application/octet-stream and trigger click on a detached <a> so Jeedom's
+            // global delegated link handler never intercepts it and navigates to a blob: tab.
+            var blob = new Blob([html], {type: 'application/octet-stream'});
             var url = URL.createObjectURL(blob);
             var a = document.createElement('a');
             a.href = url;
             a.download = 'geely_captcha.html';
-            document.body.appendChild(a);
+            a.addEventListener('click', function (e) { e.stopPropagation(); });
             a.click();
-            document.body.removeChild(a);
-            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+            setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
         });
 
         $('#bt_geelyconnect_submit_captcha_token').off('click').on('click', function () {
