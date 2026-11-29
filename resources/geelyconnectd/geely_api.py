@@ -376,8 +376,18 @@ class GeelyApiClient:
         """Return interactive GeeTest v4 challenge descriptor for the human admin to solve."""
         self._check_backoff()
         self.country_code = (country_code or self.country_code).upper()
-        # Geely's /cidpsso/captcha/v3/getCaptcha expects a GeeTest v4 captcha solved in browser.
-        return {'captcha': {'type': 'geetest_v4', 'captcha_id': '72e093910935347a885852f80967f6b4'}}
+        # Geely's /cidpsso/captcha/v3/getCaptcha expects a GeeTest v4 captcha solved on
+        # Geely's self-hosted GeeTest server (captcha4.geely.com).
+        captcha_id = str(self.endpoints.get('captcha_id') or '4c1ef89633cbab987d1ee170115a8dd4')
+        api_server = str(self.endpoints.get('captcha_host') or 'captcha4.geely.com')
+        self._assert_allowed_host(api_server, 'captcha_host')
+        return {
+            'captcha': {
+                'type': 'geetest_v4',
+                'captcha_id': captcha_id,
+                'api_server': api_server,
+            }
+        }
 
     def request_otp(self, email, country_code='ES', captcha=None):
         """Send 6-digit email OTP using the human-solved GeeTest v4 result."""

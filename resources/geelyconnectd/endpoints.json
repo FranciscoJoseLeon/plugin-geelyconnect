@@ -31,6 +31,8 @@
     }
   },
   "login_host": "https://access-app-global.geely.com",
+  "captcha_host": "captcha4.geely.com",
+  "captcha_id": "4c1ef89633cbab987d1ee170115a8dd4",
   "auth": {
     "get_captcha": "/cidpsso/captcha/v3/getCaptcha",
     "login": "/cidpsso/user/v3/login",

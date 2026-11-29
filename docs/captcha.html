@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Geely Connect — Human Verification</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #1a1d23;
+            color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .card {
+            background: #2d3748;
+            border-radius: 12px;
+            padding: 28px 32px;
+            max-width: 480px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
+        }
+        h2 { font-size: 19px; margin-bottom: 8px; color: #63b3ed; }
+        p { font-size: 13px; color: #cbd5e0; margin-bottom: 16px; line-height: 1.5; }
+        .sp {
+            border: 3px solid #4a5568;
+            border-top: 3px solid #63b3ed;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            animation: spin 0.8s linear infinite;
+            margin: 12px auto;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .btn {
+            display: inline-block;
+            padding: 10px 18px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        .btn-blue { background: #3182ce; color: #fff; }
+        .btn-blue:hover { background: #2b6cb0; }
+        .btn-green { background: #38a169; color: #fff; width: 100%; }
+        .btn-green:hover { background: #2f855a; }
+        textarea {
+            width: 100%;
+            height: 96px;
+            margin-top: 12px;
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid #4a5568;
+            background: #1a202c;
+            color: #9ae6b4;
+            font-family: monospace;
+            font-size: 11px;
+            resize: none;
+        }
+        .st { margin-top: 12px; font-size: 13px; line-height: 1.45; }
+        .ok { color: #68d391; }
+        .er { color: #fc8181; }
+        #result_box { display: none; margin-top: 14px; text-align: left; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>Geely Connect — Human Verification</h2>
+        <p>Solve the official Geely GeeTest puzzle below. If opened from Jeedom, the verification token will be sent back automatically.</p>
+        <div id="cc"><div class="sp"></div></div>
+        <button id="bt_retry" class="btn btn-blue" style="display:none;">Show Verification Puzzle</button>
+        <div id="sm" class="st"></div>
+        <div id="result_box">
+            <textarea id="tok" readonly></textarea>
+            <button id="bt_copy" class="btn btn-green">Copy Verification Token</button>
+        </div>
+    </div>
+
+    <script src="https://static.geetest.com/v4/gt4.js"></script>
+    <script>
+    (function () {
+        var params = new URLSearchParams(window.location.search);
+        var rawId = params.get('captcha_id') || '4c1ef89633cbab987d1ee170115a8dd4';
+        var rawHost = params.get('api_server') || 'captcha4.geely.com';
+
+        var captchaId = /^[a-f0-9]{32}$/i.test(rawId) ? rawId : '4c1ef89633cbab987d1ee170115a8dd4';
+        var apiServer = /^([a-z0-9-]+\.)?(geely|geetest)\.com$/i.test(rawHost) ? rawHost : 'captcha4.geely.com';
+
+        var cc = document.getElementById('cc');
+        var sm = document.getElementById('sm');
+        var rb = document.getElementById('result_box');
+        var tok = document.getElementById('tok');
+        var btCopy = document.getElementById('bt_copy');
+        var btRetry = document.getElementById('bt_retry');
+        var ready = false;
+
+        function showError(msg) {
+            cc.innerHTML = '';
+            sm.className = 'st er';
+            sm.textContent = msg;
+        }
+
+        function formatGeetestErr(err) {
+            if (!err) return 'unknown';
+            var code = err.code || err.error_code || '';
+            var msg = err.msg || (err.desc && err.desc.detail) || '';
+            return (code ? '[' + code + '] ' : '') + (msg || 'verification failed');
+        }
+
+        function copyToken() {
+            tok.focus();
+            tok.select();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(tok.value).then(function () {
+                    sm.className = 'st ok';
+                    sm.textContent = 'Token copied! Return to Jeedom, paste it in Step 4, and click Send 6-Digit OTP.';
+                }).catch(function () {
+                    try {
+                        document.execCommand('copy');
+                        sm.className = 'st ok';
+                        sm.textContent = 'Token copied! Return to Jeedom and paste it in Step 4.';
+                    } catch (e) {}
+                });
+            } else {
+                try {
+                    document.execCommand('copy');
+                    sm.className = 'st ok';
+                    sm.textContent = 'Token copied! Return to Jeedom and paste it in Step 4.';
+                } catch (e) {}
+            }
+        }
+        btCopy.addEventListener('click', copyToken);
+
+        if (typeof initGeetest4 !== 'function') {
+            showError('Could not load https://static.geetest.com/v4/gt4.js. Check your internet connection or ad blocker.');
+            return;
+        }
+
+        var loadTimer = setTimeout(function () {
+            if (!ready) {
+                showError('Timed out connecting to ' + apiServer + '. Check your network/firewall or press F12 Console for details.');
+            }
+        }, 15000);
+
+        initGeetest4({
+            captchaId: captchaId,
+            apiServers: [apiServer],
+            product: 'bind',
+            language: 'en',
+            protocol: 'https://',
+            https: true,
+            onError: function (e) {
+                clearTimeout(loadTimer);
+                showError('GeeTest init error: ' + formatGeetestErr(e));
+            }
+        }, function (captchaObj) {
+            btRetry.addEventListener('click', function () {
+                captchaObj.showCaptcha();
+            });
+            captchaObj.onReady(function () {
+                ready = true;
+                clearTimeout(loadTimer);
+                cc.innerHTML = '';
+                btRetry.style.display = 'inline-block';
+                captchaObj.showCaptcha();
+            });
+            captchaObj.onSuccess(function () {
+                var v = captchaObj.getValidate() || {};
+                v.captcha_id = captchaId;
+                tok.value = JSON.stringify(v);
+                btRetry.style.display = 'none';
+
+                if (window.opener && !window.opener.closed) {
+                    try {
+                        window.opener.postMessage({type: 'geelyconnect_captcha_result', data: v}, '*');
+                        sm.className = 'st ok';
+                        sm.textContent = 'Verification complete! Sending OTP to Jeedom...';
+                        setTimeout(function () { window.close(); }, 1200);
+                        return;
+                    } catch (e) {}
+                }
+                rb.style.display = 'block';
+                sm.className = 'st ok';
+                sm.textContent = 'Verification solved! Click Copy Verification Token below and paste it into Jeedom.';
+            });
+            captchaObj.onError(function (e) {
+                clearTimeout(loadTimer);
+                showError('GeeTest error: ' + formatGeetestErr(e));
+            });
+            captchaObj.onClose(function () {
+                sm.className = 'st';
+                sm.textContent = 'Puzzle closed. Click Show Verification Puzzle to try again.';
+            });
+        });
+    })();
+    </script>
+</body>
+</html>
