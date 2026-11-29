@@ -424,47 +424,55 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                 '<i class="fas fa-spinner fa-spin"></i> {{Loading verification widget...}}' +
                 '</div>'
             );
-            var scriptUrl = 'https://static.geetest.com/v4/gt4.js';
-            $.getScript(scriptUrl)
-                .done(function () {
-                    if (typeof initGeetest4 !== 'function') {
+            // Load GeeTest v4 SDK: try local bundled copy first, then CDN fallback.
+            var localGt4 = 'plugins/geelyconnect/desktop/js/gt4.js';
+            var cdnGt4 = 'https://static.geetest.com/v4/gt4.js';
+            function _initGt4Widget() {
+                if (typeof initGeetest4 !== 'function') {
+                    $('#geelyconnect_gt_container').html(
+                        '<span class="label label-danger">{{GeeTest v4 library loaded but initGeetest4 not found.}}</span>'
+                    );
+                    return;
+                }
+                initGeetest4({
+                    captchaId: captcha.captcha_id,
+                    product: 'bind',
+                    language: 'en'
+                }, function (captchaObj) {
+                    captchaObj.onReady(function () {
+                        $('#geelyconnect_gt_container').empty();
+                        captchaObj.showCaptcha();
+                    }).onSuccess(function () {
+                        var validate = captchaObj.getValidate();
+                        sendOtpRequest(validate);
+                    }).onError(function (err) {
                         $('#geelyconnect_gt_container').html(
-                            '<span class="label label-danger">{{GeeTest v4 library loaded but initGeetest4 not found.}}</span>'
+                            '<span class="label label-danger">{{GeeTest error: }}' +
+                            (err && err.error_code ? err.error_code : 'unknown') +
+                            '</span>'
                         );
-                        return;
-                    }
-                    initGeetest4({
-                        captchaId: captcha.captcha_id,
-                        product: 'bind',
-                        language: 'en'
-                    }, function (captchaObj) {
-                        captchaObj.onReady(function () {
-                            $('#geelyconnect_gt_container').empty();
-                            captchaObj.showCaptcha();
-                        }).onSuccess(function () {
-                            var validate = captchaObj.getValidate();
-                            sendOtpRequest(validate);
-                        }).onError(function (err) {
+                    }).onClose(function () {
+                        $('#geelyconnect_gt_container').html(
+                            '<span class="label label-warning">{{Challenge dismissed. Click the button again to retry.}}</span>'
+                        );
+                    });
+                });
+            }
+            $.getScript(localGt4)
+                .done(function () { _initGt4Widget(); })
+                .fail(function () {
+                    // Local copy failed; try CDN as fallback.
+                    $.getScript(cdnGt4)
+                        .done(function () { _initGt4Widget(); })
+                        .fail(function () {
                             $('#geelyconnect_gt_container').html(
-                                '<span class="label label-danger">{{GeeTest error: }}' +
-                                (err && err.error_code ? err.error_code : 'unknown') +
-                                '</span>'
-                            );
-                        }).onClose(function () {
-                            $('#geelyconnect_gt_container').html(
-                                '<span class="label label-warning">{{Challenge dismissed. Click the button again to retry.}}</span>'
+                                '<div class="alert alert-danger" style="margin-top:6px;">' +
+                                '<i class="fas fa-exclamation-triangle"></i> ' +
+                                '{{Could not load GeeTest widget. ' +
+                                'Try disabling ad blockers for this page and refresh (Ctrl+Shift+R).}}' +
+                                '</div>'
                             );
                         });
-                    });
-                })
-                .fail(function () {
-                    $('#geelyconnect_gt_container').html(
-                        '<div class="alert alert-danger" style="margin-top:6px;">' +
-                        '<i class="fas fa-exclamation-triangle"></i> ' +
-                        '{{Could not load GeeTest widget from static.geetest.com. ' +
-                        'Check if your Jeedom server can reach external HTTPS hosts, or if a Content Security Policy is blocking it.}}' +
-                        '</div>'
-                    );
                 });
             return;
         }
