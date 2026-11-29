@@ -464,10 +464,14 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                         var validate = captchaObj.getValidate();
                         sendOtpRequest(validate);
                     }).onError(function (err) {
+                        var code = (err && err.error_code) ? err.error_code : 'unknown';
                         $('#geelyconnect_gt_container').html(
-                            '<span class="label label-danger">{{GeeTest error: }}' +
-                            (err && err.error_code ? err.error_code : 'unknown') +
-                            '</span>'
+                            '<div class="alert alert-danger" style="margin-top:6px;">' +
+                            '<i class="fas fa-exclamation-triangle"></i> ' +
+                            '<strong>{{GeeTest error:}} ' + code + '</strong><br>' +
+                            '{{This usually means an <b>ad blocker</b> is blocking connections to <code>gcaptcha4.geetest.com</code>.}}<br>' +
+                            '{{Please <b>disable your ad blocker</b> (uBlock Origin, AdBlock Plus, etc.) for this Jeedom page, then refresh with <b>Ctrl+Shift+R</b> and try again.}}' +
+                            '</div>'
                         );
                     }).onClose(function () {
                         $('#geelyconnect_gt_container').html(
@@ -486,8 +490,15 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                             $('#geelyconnect_gt_container').html(
                                 '<div class="alert alert-danger" style="margin-top:6px;">' +
                                 '<i class="fas fa-exclamation-triangle"></i> ' +
-                                '{{Could not load GeeTest widget. ' +
-                                'Try disabling ad blockers for this page and refresh (Ctrl+Shift+R).}}' +
+                                '<strong>{{Could not load GeeTest verification widget.}}</strong><br><br>' +
+                                '{{The most common cause is an <b>ad blocker</b> (uBlock Origin, AdBlock Plus, Brave Shield, Pi-hole, etc.) blocking the domain <code>geetest.com</code>.}}<br><br>' +
+                                '<b>{{To fix this:}}</b>' +
+                                '<ol style="margin-top:4px;">' +
+                                '<li>{{Open your ad blocker settings for this page}}</li>' +
+                                '<li>{{Add an exception / whitelist for <code>' + window.location.hostname + '</code>}}</li>' +
+                                '<li>{{Refresh this page with <b>Ctrl+Shift+R</b>}}</li>' +
+                                '<li>{{Click <b>Start Login & Send OTP</b> again}}</li>' +
+                                '</ol>' +
                                 '</div>'
                             );
                         });
