@@ -131,13 +131,13 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                     <span class="label label-default"><i class="fas fa-key"></i> {{No Session}}</span>
                 <?php endif; ?>
                 <?php if ($sessionState === 'invalid') : ?>
-                    <span class="label label-danger"><i class="fas fa-user-slash"></i> {{Session Invalidated — Repeat steps 4-5 to reconnect}}</span>
+                    <span class="label label-danger"><i class="fas fa-user-slash"></i> {{Session Invalidated — Repeat steps 4 and 5 to reconnect}}</span>
                 <?php endif; ?>
             </div>
         </div>
 
         <div class="form-group">
-            <label class="col-md-4 control-label">{{Step 1: Pin Geely Server CA}}
+            <label class="col-md-4 control-label">{{Step 3: Pin Geely Server CA}}
                 <sup><i class="fas fa-question-circle tooltips" title="{{One-time setup. Downloads the Geely server TLS certificate so the plugin can communicate securely. No daemon restart needed after this.}}"></i></sup>
             </label>
             <div class="col-md-6">
@@ -149,7 +149,7 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
         </div>
 
         <div class="form-group">
-            <label class="col-md-4 control-label">{{Step 2: Start Login &amp; Send OTP}}
+            <label class="col-md-4 control-label">{{Step 4: Start Login &amp; Send OTP}}
                 <sup><i class="fas fa-question-circle tooltips" title="{{A verification puzzle will appear. Solve it to prove you are human. The plugin never solves it automatically. After solving, a 6-digit code is sent to your email.}}"></i></sup>
             </label>
             <div class="col-md-6">
@@ -161,7 +161,7 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
         </div>
 
         <div class="form-group">
-            <label class="col-md-4 control-label">{{Step 3: Verify OTP &amp; Connect}}
+            <label class="col-md-4 control-label">{{Step 5: Verify OTP &amp; Connect}}
                 <sup><i class="fas fa-question-circle tooltips" title="{{Enter the 6-digit code you received by email. The plugin will verify it and automatically provision the mTLS certificate. No daemon restart needed.}}"></i></sup>
             </label>
             <div class="col-md-4">
