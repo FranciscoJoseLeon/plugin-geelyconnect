@@ -442,51 +442,9 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                 '<i class="fas fa-spinner fa-spin"></i> {{Opening verification window...}}' +
                 '</div>'
             );
-            // Build a self-contained HTML page and open it as a Blob URL.
-            // This bypasses Jeedom's Content Security Policy which blocks geetest.com scripts,
-            // and avoids 403 Forbidden on direct PHP file access.
-            var popupHtml = '<!DOCTYPE html><html><head><meta charset="utf-8">' +
-                '<title>Geely Connect — Verification</title>' +
-                '<style>' +
-                '*{box-sizing:border-box;margin:0;padding:0}' +
-                'body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;' +
-                'background:#1a1d23;color:#e2e8f0;display:flex;flex-direction:column;align-items:center;' +
-                'justify-content:center;min-height:100vh;padding:20px}' +
-                '.card{background:#2d3748;border-radius:12px;padding:28px 32px;max-width:420px;width:100%;' +
-                'text-align:center;box-shadow:0 4px 24px rgba(0,0,0,.4)}' +
-                '.card h2{font-size:18px;margin-bottom:6px;color:#63b3ed}' +
-                '.card p{font-size:13px;color:#a0aec0;margin-bottom:16px}' +
-                '#cc{min-height:80px;display:flex;align-items:center;justify-content:center}' +
-                '.sp{border:3px solid #4a5568;border-top:3px solid #63b3ed;border-radius:50%;' +
-                'width:32px;height:32px;animation:s .8s linear infinite}' +
-                '@keyframes s{to{transform:rotate(360deg)}}' +
-                '.st{margin-top:14px;font-size:13px}.ok{color:#68d391}.er{color:#fc8181}' +
-                '</style></head><body><div class="card">' +
-                '<h2>&#128274; Geely Connect</h2>' +
-                '<p>Solve the puzzle below. This window will close automatically.</p>' +
-                '<div id="cc"><div class="sp"></div></div>' +
-                '<div id="sm" class="st"></div></div>' +
-                '<script src="https://static.geetest.com/v4/gt4.js"><\/script>' +
-                '<script>' +
-                '(function(){var cc=document.getElementById("cc"),sm=document.getElementById("sm");' +
-                'if(typeof initGeetest4!=="function"){sm.className="st er";' +
-                'sm.textContent="Failed to load GeeTest. Check network.";return}' +
-                'initGeetest4({captchaId:"' + captcha.captcha_id + '",product:"bind",language:"en"},' +
-                'function(o){o.onReady(function(){cc.innerHTML="";o.showCaptcha()});' +
-                'o.onSuccess(function(){var v=o.getValidate();' +
-                'if(window.opener&&!window.opener.closed){' +
-                'window.opener.postMessage({type:"geelyconnect_captcha_result",data:v},"*");' +
-                'sm.className="st ok";sm.textContent="\\u2713 Verification complete!";' +
-                'setTimeout(function(){window.close()},1200)}' +
-                'else{sm.className="st er";sm.textContent="Parent window closed. Try again."}});' +
-                'o.onError(function(e){sm.className="st er";' +
-                'sm.textContent="GeeTest error: "+(e&&e.error_code?e.error_code:"unknown")});' +
-                'o.onClose(function(){sm.className="st";sm.textContent="Dismissed. Reload to retry."})})})();' +
-                '<\/script></body></html>';
-            var blob = new Blob([popupHtml], {type: 'text/html'});
-            var blobUrl = URL.createObjectURL(blob);
-            var captchaPopup = window.open(blobUrl, 'geelyconnect_captcha', 'width=460,height=520,scrollbars=no,resizable=yes');
-            URL.revokeObjectURL(blobUrl);
+            // Open captcha as a static HTML file served directly by Apache (bypasses Jeedom CSP).
+            var popupUrl = 'plugins/geelyconnect/desktop/php/captcha.html?captcha_id=' + encodeURIComponent(captcha.captcha_id);
+            var captchaPopup = window.open(popupUrl, 'geelyconnect_captcha', 'width=460,height=520,scrollbars=no,resizable=yes');
             if (!captchaPopup || captchaPopup.closed) {
                 $('#geelyconnect_gt_container').html(
                     '<div class="alert alert-warning">' +
@@ -496,7 +454,6 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                 );
                 return;
             }
-            // Listen for the solved captcha result from the popup window.
             function _onCaptchaMessage(event) {
                 if (event.data && event.data.type === 'geelyconnect_captcha_result') {
                     window.removeEventListener('message', _onCaptchaMessage);
