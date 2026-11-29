@@ -436,73 +436,34 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
             _geelyconnect_captcha_id = captcha.captcha_id;
             $box.html(
                 '<div class="alert alert-info" style="margin-top:6px;padding:10px;">' +
-                '<i class="fas fa-shield-alt"></i> {{Complete the verification challenge below to continue:}}' +
+                '<i class="fas fa-shield-alt"></i> {{A verification window will open. Solve the puzzle, then the OTP will be sent automatically.}}' +
                 '</div>' +
-                '<div id="geelyconnect_gt_container" style="margin-top:6px;min-height:60px;">' +
-                '<i class="fas fa-spinner fa-spin"></i> {{Loading verification widget...}}' +
+                '<div id="geelyconnect_gt_container" style="margin-top:6px;min-height:40px;">' +
+                '<i class="fas fa-spinner fa-spin"></i> {{Opening verification window...}}' +
                 '</div>'
             );
-            // Load GeeTest v4 SDK: try local bundled copy first, then CDN fallback.
-            var localGt4 = 'plugins/geelyconnect/desktop/js/gt4.js';
-            var cdnGt4 = 'https://static.geetest.com/v4/gt4.js';
-            function _initGt4Widget() {
-                if (typeof initGeetest4 !== 'function') {
-                    $('#geelyconnect_gt_container').html(
-                        '<span class="label label-danger">{{GeeTest v4 library loaded but initGeetest4 not found.}}</span>'
-                    );
-                    return;
-                }
-                initGeetest4({
-                    captchaId: captcha.captcha_id,
-                    product: 'bind',
-                    language: 'en'
-                }, function (captchaObj) {
-                    captchaObj.onReady(function () {
-                        $('#geelyconnect_gt_container').empty();
-                        captchaObj.showCaptcha();
-                    }).onSuccess(function () {
-                        var validate = captchaObj.getValidate();
-                        sendOtpRequest(validate);
-                    }).onError(function (err) {
-                        var code = (err && err.error_code) ? err.error_code : 'unknown';
-                        $('#geelyconnect_gt_container').html(
-                            '<div class="alert alert-danger" style="margin-top:6px;">' +
-                            '<i class="fas fa-exclamation-triangle"></i> ' +
-                            '<strong>{{GeeTest error:}} ' + code + '</strong><br>' +
-                            '{{This usually means an <b>ad blocker</b> is blocking connections to <code>gcaptcha4.geetest.com</code>.}}<br>' +
-                            '{{Please <b>disable your ad blocker</b> (uBlock Origin, AdBlock Plus, etc.) for this Jeedom page, then refresh with <b>Ctrl+Shift+R</b> and try again.}}' +
-                            '</div>'
-                        );
-                    }).onClose(function () {
-                        $('#geelyconnect_gt_container').html(
-                            '<span class="label label-warning">{{Challenge dismissed. Click the button again to retry.}}</span>'
-                        );
-                    });
-                });
+            // Open captcha in a popup window to bypass Jeedom's Content Security Policy
+            // which blocks external scripts from geetest.com.
+            var popupUrl = 'plugins/geelyconnect/desktop/php/captcha.php?captcha_id=' + encodeURIComponent(captcha.captcha_id);
+            var captchaPopup = window.open(popupUrl, 'geelyconnect_captcha', 'width=460,height=520,scrollbars=no,resizable=yes,status=no,toolbar=no,menubar=no,location=no');
+            if (!captchaPopup || captchaPopup.closed) {
+                $('#geelyconnect_gt_container').html(
+                    '<div class="alert alert-warning">' +
+                    '<i class="fas fa-window-restore"></i> ' +
+                    '{{Popup blocked! Please allow popups for this site and click the button again.}}' +
+                    '</div>'
+                );
+                return;
             }
-            $.getScript(localGt4)
-                .done(function () { _initGt4Widget(); })
-                .fail(function () {
-                    // Local copy failed; try CDN as fallback.
-                    $.getScript(cdnGt4)
-                        .done(function () { _initGt4Widget(); })
-                        .fail(function () {
-                            $('#geelyconnect_gt_container').html(
-                                '<div class="alert alert-danger" style="margin-top:6px;">' +
-                                '<i class="fas fa-exclamation-triangle"></i> ' +
-                                '<strong>{{Could not load GeeTest verification widget.}}</strong><br><br>' +
-                                '{{The most common cause is an <b>ad blocker</b> (uBlock Origin, AdBlock Plus, Brave Shield, Pi-hole, etc.) blocking the domain <code>geetest.com</code>.}}<br><br>' +
-                                '<b>{{To fix this:}}</b>' +
-                                '<ol style="margin-top:4px;">' +
-                                '<li>{{Open your ad blocker settings for this page}}</li>' +
-                                '<li>{{Add an exception / whitelist for <code>' + window.location.hostname + '</code>}}</li>' +
-                                '<li>{{Refresh this page with <b>Ctrl+Shift+R</b>}}</li>' +
-                                '<li>{{Click <b>Start Login & Send OTP</b> again}}</li>' +
-                                '</ol>' +
-                                '</div>'
-                            );
-                        });
-                });
+            // Listen for the solved captcha result from the popup window.
+            function _onCaptchaMessage(event) {
+                if (event.data && event.data.type === 'geelyconnect_captcha_result') {
+                    window.removeEventListener('message', _onCaptchaMessage);
+                    $('#geelyconnect_gt_container').html('<i class="fas fa-check-circle" style="color:#68d391;"></i> {{Verification complete!}}');
+                    sendOtpRequest(event.data.data);
+                }
+            }
+            window.addEventListener('message', _onCaptchaMessage);
             return;
         }
 
