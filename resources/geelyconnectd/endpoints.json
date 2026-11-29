@@ -1,83 +1,75 @@
 {
-  "_comment": "Default Geely Global endpoint map. Entries flagged in _unverified were not confirmed from public sources and MUST be checked against traffic captured from your own Geely app session. Override any key via the plugin configuration page (stored in data/endpoints.json).",
-  "_unverified": [
-    "auth.captcha_init",
-    "auth.send_code",
-    "auth.verify_code",
-    "auth.refresh",
-    "auth.password_login",
-    "auth.provision_cert",
-    "account.profile",
-    "vehicle.list",
-    "vehicle.status",
-    "vehicle.command_status",
-    "commands.*.body.serviceId"
-  ],
-  "base_urls": {
-    "EU": "https://apis.ecloudeu.com",
-    "GLOBAL": "https://apis.ecloudeu.com",
-    "US": "https://api.ecloudus.com",
-    "APAC": "https://api.ecloudkr.com"
+  "_comment": "Geely Global / ECARX endpoint map aligned with nitaybz/geely-global-ha (MIT). Override any key via data/endpoints.json.",
+  "regions": {
+    "EU": {
+      "app_id": "GEELYE245",
+      "app_secret": "48d6fff3ea19447bbf6f3ed76a608ff9",
+      "cert_host": "api.ecloudeu.com",
+      "control_host": "apis.ecloudeu.com",
+      "app_host": "m-lcmsam-eu.geely.com"
+    },
+    "GLOBAL": {
+      "app_id": "GEELYE245",
+      "app_secret": "48d6fff3ea19447bbf6f3ed76a608ff9",
+      "cert_host": "api.ecloudeu.com",
+      "control_host": "apis.ecloudeu.com",
+      "app_host": "m-lcmsam-eu.geely.com"
+    },
+    "US": {
+      "app_id": "GEELYUS",
+      "app_secret": "cd3a278dc4e844ca8a1c22f7b2447a0e",
+      "cert_host": "api.ecloudus.com",
+      "control_host": "apis.ecloudus.com",
+      "app_host": "m-lcmsam-us.geely.com"
+    },
+    "APAC": {
+      "app_id": "",
+      "app_secret": "",
+      "cert_host": "api.ecloudkr.com",
+      "control_host": "apis.ecloudkr.com",
+      "app_host": "m-lcmsam-kr.geely.com"
+    }
   },
-  "static_headers": {
-    "Accept": "application/json",
-    "Content-Type": "application/json",
-    "User-Agent": "GeelyConnect-Jeedom/1.2.0",
-    "x-agent-type": "Android"
-  },
-  "signing": {
-    "algorithm": "hmac-sha1",
-    "signature_header": "X-SIGNATURE",
-    "nonce_header": "X-Api-Signature-Nonce",
-    "app_secret": ""
-  },
-  "country_header": "X-Country-Code",
-  "device_header": "X-Device-Id",
-  "response_unwrap_key": "data",
-  "session_invalid_codes": ["401", "40101", "TOKEN_EXPIRED", "SESSION_KICKED", "LOGIN_ELSEWHERE"],
-  "csr_key_type": "rsa:2048",
+  "login_host": "https://access-app-global.geely.com",
   "auth": {
-    "captcha_init": "/cidpsso/user/v3/login",
-    "send_code": "/auth/account/code/send",
-    "verify_code": "/auth/account/code/verify",
-    "session": "/auth/account/session",
-    "refresh": "/auth/account/session/refresh",
-    "password_login": "/cidpsso/user/v3/login",
-    "provision_cert": "/device-platform"
-  },
-  "account": {
-    "profile": "/auth/account/profile"
+    "get_captcha": "/cidpsso/captcha/v3/getCaptcha",
+    "login": "/cidpsso/user/v3/login",
+    "get_code": "/cidpsso/oauth2/v1/getCode",
+    "session_secure": "/auth/account/session/secure?identity_type=geelyos",
+    "cert_info": "/auth/cert/info",
+    "cert_file": "/auth/cert/file",
+    "control_cars": "/cidpcar/vehicleOwner/v2/controlCars"
   },
   "vehicle": {
-    "list": "/geelyTCAccess/tcservices/vehicle/list",
-    "status": "/geelyTCAccess/tcservices/vehicle/status/{vin}",
-    "capability": "/geelyTCAccess/tcservices/capability/{vin}?pageSize=2000&pageIndex=1&vehicleType=0",
-    "command_status": ""
+    "status": "/remote-control/vehicle/status/{vin}?userId={user_id}&latest=&target=",
+    "status_state": "/remote-control/vehicle/status/state/{vin}",
+    "capability": "/geelyTCAccess/tcservices/capability/{vin}?pageSize=2000&pageIndex=1&vehicleType=0&sortField=&direction=",
+    "charging_reservation": "/remote-control/charging/reservation/{vin}"
   },
   "pipes": {
-    "telematics": {"method": "PUT", "path": "/remote-control/vehicle/telematics/{vin}"},
-    "charge": {"method": "POST", "path": "/charge-server/ecarx_charge_set/{vin}"}
+    "telematics": "/remote-control/vehicle/telematics/{vin}",
+    "charge_server": "/charge-server/ecarx_charge_set/{vin}"
   },
   "commands": {
-    "lock": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RDL", "timestamp": "{timestamp}"}},
-    "unlock": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RDU", "timestamp": "{timestamp}"}},
-    "climate_on": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RCE", "timestamp": "{timestamp}"}},
-    "climate_off": {"pipe": "telematics", "body": {"command": "stop", "serviceId": "RCE", "timestamp": "{timestamp}"}},
-    "set_temp": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RCE", "timestamp": "{timestamp}", "serviceParameters": [{"key": "temperature", "value": "{value}"}]}},
-    "defrost_on": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RDF", "timestamp": "{timestamp}"}},
-    "defrost_off": {"pipe": "telematics", "body": {"command": "stop", "serviceId": "RDF", "timestamp": "{timestamp}"}},
-    "g_clean_on": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RPC", "timestamp": "{timestamp}"}},
-    "g_clean_off": {"pipe": "telematics", "body": {"command": "stop", "serviceId": "RPC", "timestamp": "{timestamp}"}},
-    "seat_heat_driver": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RSH", "timestamp": "{timestamp}", "serviceParameters": [{"key": "level", "value": "{value}"}]}},
-    "seat_vent_driver": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RSV", "timestamp": "{timestamp}", "serviceParameters": [{"key": "level", "value": "{value}"}]}},
-    "find_car": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RHL", "timestamp": "{timestamp}"}},
-    "unlock_trunk": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RTU", "timestamp": "{timestamp}"}},
-    "sunroof_open": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RWS", "timestamp": "{timestamp}"}},
-    "sunroof_close": {"pipe": "telematics", "body": {"command": "stop", "serviceId": "RWS", "timestamp": "{timestamp}"}},
-    "refresh": {"pipe": "telematics", "body": {"command": "start", "serviceId": "RVS", "timestamp": "{timestamp}"}},
-    "rapid_cool": {"pipe": "charge", "body": {"bizType": 7, "mode": "cool"}},
-    "rapid_warm": {"pipe": "charge", "body": {"bizType": 7, "mode": "warm"}},
-    "scheduled_charge_on": {"pipe": "charge", "body": {"bizType": 6, "enable": true}},
-    "scheduled_charge_off": {"pipe": "charge", "body": {"bizType": 6, "enable": false}}
+    "lock": {"pipe": "telematics", "serviceId": "RDL_2", "command": "start", "duration": 0, "params": [{"key": "door", "value": "all"}]},
+    "unlock": {"pipe": "telematics", "serviceId": "RDU_2", "command": "start", "duration": 0, "params": [{"key": "door", "value": "all"}]},
+    "unlock_trunk": {"pipe": "telematics", "serviceId": "RDU_2", "command": "start", "duration": 0, "params": [{"key": "target", "value": "trunk"}]},
+    "find_car": {"pipe": "telematics", "serviceId": "RHL", "command": "start", "duration": 0, "params": [{"key": "rhl", "value": "horn-light-flash"}]},
+    "climate_on": {"pipe": "telematics", "serviceId": "RCE_2", "command": "start", "duration": 180, "params": [{"key": "rce.conditioner", "value": "1"}, {"key": "rce.temp", "value": "22.0"}]},
+    "climate_off": {"pipe": "telematics", "serviceId": "RCE_2", "command": "stop", "duration": 0, "params": [{"key": "rce.conditioner", "value": "1"}, {"key": "rce.temp", "value": "22.0"}]},
+    "set_temp": {"pipe": "telematics", "serviceId": "RCE_2", "command": "start", "duration": 180, "params": [{"key": "rce.conditioner", "value": "1"}, {"key": "rce.temp", "value": "{value}"}]},
+    "defrost_on": {"pipe": "telematics", "serviceId": "RCE_2", "command": "start", "duration": 90, "params": [{"key": "rce.conditioner", "value": "2"}, {"key": "rce.level", "value": "2"}]},
+    "defrost_off": {"pipe": "telematics", "serviceId": "RCE_2", "command": "stop", "duration": 0, "params": [{"key": "rce.conditioner", "value": "2"}, {"key": "rce.level", "value": "2"}]},
+    "g_clean_on": {"pipe": "telematics", "serviceId": "RCC_2", "command": "start", "duration": 6, "params": [{"key": "rcc.ventilation", "value": "cabin"}]},
+    "g_clean_off": {"pipe": "telematics", "serviceId": "RCC_2", "command": "stop", "duration": 6, "params": [{"key": "rcc.ventilation", "value": "cabin"}]},
+    "seat_heat_driver": {"pipe": "telematics", "serviceId": "RCE_2", "command": "start", "duration": 90, "params": [{"key": "rce.level", "value": "{value}"}, {"key": "rce.heat", "value": "front-left"}]},
+    "seat_vent_driver": {"pipe": "telematics", "serviceId": "RCE_2", "command": "start", "duration": 90, "params": [{"key": "rce.level", "value": "{value}"}, {"key": "rce.ventilation", "value": "front-left"}]},
+    "sunroof_open": {"pipe": "telematics", "serviceId": "RWS_2", "command": "start", "duration": 0, "params": [{"key": "target", "value": "sunroof"}]},
+    "sunroof_close": {"pipe": "telematics", "serviceId": "RWS_2", "command": "stop", "duration": 0, "params": [{"key": "target", "value": "sunroof"}]},
+    "refresh": {"pipe": "telematics", "serviceId": "PAI", "command": "start", "duration": 0, "params": [{"key": "operation", "value": "4"}, {"key": "pai", "value": "1"}]},
+    "rapid_cool": {"pipe": "charge_server", "body": {"ac": "true", "bizType": "7", "command": "immediately", "duration": "180", "paa": "0", "temp": "15.5", "vlt": "true", "vltDuration": "60", "vltPos": "12", "ventilation": [{"level": "3", "pos": "11"}, {"level": "3", "pos": "19"}]}},
+    "rapid_warm": {"pipe": "charge_server", "body": {"ac": "true", "bizType": "7", "command": "immediately", "duration": "180", "paa": "0", "temp": "28.5", "vlt": "false", "vltDuration": "60", "vltPos": "12", "heat": [{"level": "3", "pos": "11"}, {"level": "3", "pos": "19"}]}},
+    "scheduled_charge_on": {"pipe": "charge_server", "body": {"bizType": "6", "command": "start", "chargeModel": "0", "rbc": "2", "rbcStartTime": "23:00", "rbcEndTime": "07:00", "rbcTarget": "2", "scheduledTime": "", "endTime": "", "sessionId": ""}},
+    "scheduled_charge_off": {"pipe": "charge_server", "body": {"bizType": "6", "command": "stop", "chargeModel": "0", "rbc": "2", "rbcStartTime": "23:00", "rbcEndTime": "07:00", "rbcTarget": "2", "scheduledTime": "", "endTime": "", "sessionId": ""}}
   }
 }

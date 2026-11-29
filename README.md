@@ -31,3 +31,8 @@ A security-hardened **Jeedom Core 4.4+** plugin to monitor and control Geely con
 ## Documentation
 
 Full installation, security architecture, and command documentation is available in [docs/en_US/index.md](docs/en_US/index.md).
+
+## Acknowledgments
+
+Protocol endpoints, ECARX 7-field HMAC-SHA1 request signing, and capability catalog mappings were adapted from [nitaybz/geely-global-ha](https://github.com/nitaybz/geely-global-ha) (MIT License).
+

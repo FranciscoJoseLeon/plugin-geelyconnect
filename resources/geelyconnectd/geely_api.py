@@ -1,15 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Geely Global cloud API client for the Jeedom Geely Connect daemon.
+"""Geely Global / ECARX cloud API client for Jeedom Geely Connect.
 
-Features:
-- Configurable endpoint map (resources/geelyconnectd/endpoints.json + data/endpoints.json override)
-  with an HTTPS host allowlist so tokens can never be sent to arbitrary hosts.
-- Strict TLS verification, optionally pinned to data/certs/ca.crt (partial-chain aware).
-- Interactive login: captcha descriptor relay (solved by the human admin in the browser),
-  email OTP request/verification, token persistence (0600) and automatic refresh.
-- Local key pair + CSR generation (openssl CLI, private key never leaves the host) and
-  mTLS client certificate provisioning.
-- Single-session invalidation detection (raises SessionInvalidated).
+Protocol adapted from nitaybz/geely-global-ha (MIT License):
+- 7-field HMAC-SHA1 ECARX signer (X-signature, X-api-signature-nonce, X-timestamp).
+- cidpsso interactive GeeTest login (human-solved in browser; never automated) ->
+  cidpcar vehicle list -> EC P-256 CSR mTLS provisioning (/auth/cert/info + /file) ->
+  getCode + /auth/account/session/secure JWT exchange.
+- Strict TLS verification (verify=True or pinned data/certs/ca.crt).
 """
 
 import base64
@@ -19,21 +16,24 @@ import hmac
 import json
 import logging
 import os
+import random
+import secrets
 import ssl
+import string
 import subprocess
 import tempfile
 import time
 import uuid
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, quote, urlparse
 
 import requests
 from requests.adapters import HTTPAdapter
 
-ALLOWED_HOST_SUFFIXES = ('.ecloudeu.com', '.xcloudsvc.com', '.ecloudus.com', '.ecloudkr.com')
-ALLOWED_CSR_KEY_TYPES = ('rsa:2048', 'rsa:3072', 'ec:prime256v1')
+ALLOWED_HOST_SUFFIXES = ('.geely.com', '.ecloudeu.com', '.ecloudus.com', '.ecloudkr.com', '.xcloudsvc.com')
 CAPTCHA_V4_KEYS = ('lot_number', 'captcha_output', 'pass_token', 'gen_time', 'captcha_id')
-CAPTCHA_V3_KEYS = ('geetest_challenge', 'geetest_validate', 'geetest_seccode')
+AUTH_FAILURE_CODES = {60000000, 60000001, 60000110, '60000000', '60000001', '60000110', 1402, '1402'}
 DEFAULT_ENDPOINTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'endpoints.json')
+CLIENT_ID = 'OOGLE0000APPE64ARM64264T31485278'
 
 
 class GeelyApiError(Exception):
@@ -41,27 +41,28 @@ class GeelyApiError(Exception):
 
 
 class SessionInvalidated(GeelyApiError):
-    """Raised when the cloud session is missing, expired beyond refresh, or opened elsewhere."""
+    """Raised when the cidpsso token is missing, expired, or revoked by another client."""
 
 
-class _PinnedCertAdapter(HTTPAdapter):
-    """HTTPAdapter enforcing hostname + pinned certificate verification (partial chains allowed)."""
+class _TlsAdapter(HTTPAdapter):
+    """HTTPAdapter enforcing strict TLS (optional pinned CA + legacy server renegotiation)."""
 
-    def __init__(self, ca_bundle_path, **kwargs):
+    def __init__(self, ca_bundle_path=None, **kwargs):
         self.ca_bundle_path = ca_bundle_path
         super().__init__(**kwargs)
 
     def init_poolmanager(self, *args, **kwargs):
-        ctx = ssl.create_default_context(cafile=self.ca_bundle_path)
+        ctx = ssl.create_default_context(cafile=self.ca_bundle_path or None)
         ctx.verify_mode = ssl.CERT_REQUIRED
         ctx.check_hostname = True
-        ctx.verify_flags |= getattr(ssl, 'VERIFY_X509_PARTIAL_CHAIN', 0x80000)
+        ctx.options |= getattr(ssl, 'OP_LEGACY_SERVER_CONNECT', 0x4)
+        if self.ca_bundle_path:
+            ctx.verify_flags |= getattr(ssl, 'VERIFY_X509_PARTIAL_CHAIN', 0x80000)
         kwargs['ssl_context'] = ctx
         return super().init_poolmanager(*args, **kwargs)
 
 
 def _deep_merge(base, override):
-    """Recursively merge override into a copy of base."""
     result = copy.deepcopy(base)
     for key, value in (override or {}).items():
         if isinstance(value, dict) and isinstance(result.get(key), dict):
@@ -71,23 +72,18 @@ def _deep_merge(base, override):
     return result
 
 
-def _pick(data, *keys, default=None):
-    """Return the first non-empty value found under any of the dotted key paths."""
-    for key in keys:
-        node = data
-        for part in key.split('.'):
-            if isinstance(node, dict) and part in node:
-                node = node[part]
-            else:
-                node = None
-                break
-        if node not in (None, ''):
-            return node
-    return default
+def _walk(data, *path, default=None):
+    cur = data
+    for key in path:
+        if not isinstance(cur, dict):
+            return default
+        cur = cur.get(key)
+        if cur is None:
+            return default
+    return cur
 
 
 def _write_secret(path, content):
-    """Atomically write a secret file with 0600 permissions."""
     directory = os.path.dirname(path)
     os.makedirs(directory, mode=0o700, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(dir=directory)
@@ -101,8 +97,34 @@ def _write_secret(path, content):
             os.remove(tmp_path)
 
 
+def _percent_encode_value(value):
+    enc = quote(str(value), safe="!*'();@&=+$?#[]")
+    return enc.replace('/', '%2F').replace(':', '%3A').replace(',', '%2C')
+
+
+def _make_nonce():
+    a = ''.join(random.choices('0123456789abcdef', k=3))
+    b = ''.join(random.choices('0123456789abcdef', k=12))
+    c = ''.join(random.choices(string.ascii_uppercase + string.digits, k=7))
+    return f'{a}-{b}{c}{int(time.time() * 1000)}'
+
+
+def _decode_coord(raw, max_abs):
+    if raw in (None, ''):
+        return None
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return None
+    for divisor in (3_600_000.0, 1e6, 1.0):
+        candidate = val / divisor
+        if abs(candidate) <= max_abs:
+            return round(candidate, 6)
+    return None
+
+
 class GeelyApiClient:
-    """Client for Geely Global telemetry, authentication, and remote control APIs."""
+    """Client for Geely Global / ECARX authentication, mTLS provisioning, and telematics."""
 
     MAX_BACKOFF_SECONDS = 1800
 
@@ -115,13 +137,19 @@ class GeelyApiClient:
         self.data_dir = os.path.dirname(cert_dir) if cert_dir else ''
 
         self.endpoints = {}
-        self.base_url = ''
+        self.region_cfg = {}
         self.session = requests.Session()
 
-        self._access_token = None
+        self._cidpsso_token = None
+        self._user_id = None
+        self._jwt = None
+        self._jwt_uid = None
+        self._jwt_exp = 0.0
         self._refresh_token = None
-        self._token_expires_at = 0.0
         self._device_id = None
+        self._idfa = None
+        self._idfv = None
+        self._vehicle_meta = {}
         self._mtls_cert = None
         self._consecutive_failures = 0
         self._next_retry_at = 0.0
@@ -129,10 +157,7 @@ class GeelyApiClient:
         self.reload_endpoints()
         self._load_session()
 
-    # ------------------------------------------------------------------ setup
-
     def reload_endpoints(self):
-        """Load default endpoints, apply data/endpoints.json override, validate, and rebuild the HTTP session."""
         with open(DEFAULT_ENDPOINTS_FILE, 'r', encoding='utf-8') as handle:
             endpoints = json.load(handle)
 
@@ -141,45 +166,39 @@ class GeelyApiClient:
             try:
                 with open(override_path, 'r', encoding='utf-8') as handle:
                     endpoints = _deep_merge(endpoints, json.load(handle))
-                logging.info('Loaded endpoint overrides from data/endpoints.json.')
             except (OSError, ValueError) as exc:
                 logging.error('Ignoring invalid endpoint override file: %s', exc)
 
-        for region_key, url in endpoints.get('base_urls', {}).items():
-            self._assert_allowed_url(url, f'base_urls.{region_key}')
+        regions = endpoints.get('regions', {})
+        cfg = regions.get(self.region) or regions['EU']
+        for host_key in ('cert_host', 'control_host', 'app_host'):
+            self._assert_allowed_host(cfg.get(host_key, ''), host_key)
 
         self.endpoints = endpoints
-        self.base_url = endpoints['base_urls'].get(self.region) or endpoints['base_urls']['EU']
+        self.region_cfg = cfg
         self._mtls_cert = self._resolve_mtls_pair()
         self._build_http_session()
 
     @staticmethod
-    def _assert_allowed_url(url, label):
-        parsed = urlparse(url)
-        host = (parsed.hostname or '').lower()
-        if parsed.scheme != 'https' or not any(host.endswith(sfx) or host == sfx.lstrip('.') for sfx in ALLOWED_HOST_SUFFIXES):
-            raise GeelyApiError(f'Endpoint {label} host "{host}" is not in the Geely HTTPS allowlist.')
+    def _assert_allowed_host(host, label):
+        h = (host or '').lower()
+        if not h or not any(h.endswith(sfx) or h == sfx.lstrip('.') for sfx in ALLOWED_HOST_SUFFIXES):
+            raise GeelyApiError(f'Host {label} ("{h}") is not in the Geely allowlist.')
 
     def _build_http_session(self):
-        """Create a fresh requests session with optional pinned CA adapter."""
         self.session.close()
         self.session = requests.Session()
-        self.session.headers.update(self.endpoints.get('static_headers', {}))
         ca_bundle = os.path.join(self.cert_dir, 'ca.crt') if self.cert_dir else ''
-        if ca_bundle and os.path.exists(ca_bundle):
-            self.session.mount('https://', _PinnedCertAdapter(ca_bundle))
+        self.session.mount('https://', _TlsAdapter(ca_bundle if (ca_bundle and os.path.exists(ca_bundle)) else None))
 
     def _resolve_mtls_pair(self):
         if not self.cert_dir:
             return None
         cert_path = os.path.join(self.cert_dir, 'client.crt')
         key_path = os.path.join(self.cert_dir, 'client.key')
-        if os.path.exists(cert_path) and os.path.exists(key_path):
-            return (cert_path, key_path)
-        return None
+        return (cert_path, key_path) if (os.path.exists(cert_path) and os.path.exists(key_path)) else None
 
     def update_credentials(self, username, password, region='EU', country_code='ES'):
-        """Update credentials and region; keep persisted session tokens."""
         self.username = username
         self.password = password
         self.region = (region or 'EU').upper()
@@ -204,15 +223,26 @@ class GeelyApiClient:
         if path and os.path.exists(path):
             try:
                 with open(path, 'r', encoding='utf-8') as handle:
-                    data = json.load(handle)
-                self._access_token = data.get('access_token') or None
-                self._refresh_token = data.get('refresh_token') or None
-                self._token_expires_at = float(data.get('expires_at', 0.0))
-                self._device_id = data.get('device_id') or None
+                    d = json.load(handle)
+                self._cidpsso_token = d.get('cidpsso_token') or d.get('access_token') or None
+                self._user_id = d.get('user_id') or None
+                self._jwt = d.get('jwt') or None
+                self._jwt_exp = float(d.get('jwt_exp', 0.0))
+                self._refresh_token = d.get('refresh_token') or None
+                self._device_id = d.get('device_id') or None
+                self._idfa = d.get('idfa') or None
+                self._idfv = d.get('idfv') or None
+                self._vehicle_meta = d.get('vehicle_meta') or {}
             except (OSError, ValueError):
                 logging.warning('Session file unreadable; a new login will be required.')
-        if not self._device_id:
-            self._device_id = uuid.uuid4().hex
+        changed = False
+        for attr, gen in (('_device_id', lambda: uuid.uuid4().hex),
+                          ('_idfa', lambda: str(uuid.uuid4()).upper()),
+                          ('_idfv', lambda: str(uuid.uuid4()).upper())):
+            if not getattr(self, attr):
+                setattr(self, attr, gen())
+                changed = True
+        if changed:
             self._save_session()
 
     def _save_session(self):
@@ -220,125 +250,114 @@ class GeelyApiClient:
         if not path:
             return
         _write_secret(path, json.dumps({
-            'access_token': self._access_token,
+            'cidpsso_token': self._cidpsso_token,
+            'access_token': self._cidpsso_token,
+            'user_id': self._user_id,
+            'jwt': self._jwt,
+            'jwt_exp': self._jwt_exp,
             'refresh_token': self._refresh_token,
-            'expires_at': self._token_expires_at,
             'device_id': self._device_id,
+            'idfa': self._idfa,
+            'idfv': self._idfv,
+            'vehicle_meta': self._vehicle_meta,
         }))
 
-    def _clear_tokens(self):
-        self._access_token = None
-        self._refresh_token = None
-        self._token_expires_at = 0.0
-        self._save_session()
-
-    def _store_tokens(self, data):
-        token = _pick(data, 'access_token', 'accessToken', 'token')
-        if not token:
-            raise GeelyApiError('Authentication response did not include an access token.')
-        self._access_token = token
-        self._refresh_token = _pick(data, 'refresh_token', 'refreshToken', default=self._refresh_token)
-        expires_in = int(_pick(data, 'expires_in', 'expiresIn', default=3600))
-        self._token_expires_at = time.time() + expires_in
+    def _clear_session_tokens(self):
+        self._cidpsso_token = None
+        self._jwt = None
+        self._jwt_exp = 0.0
         self._save_session()
 
     def auth_status(self):
-        """Return a non-secret summary of the authentication state."""
         return {
-            'has_session': bool(self._access_token or self._refresh_token),
-            'token_valid': bool(self._access_token and time.time() < self._token_expires_at),
+            'has_session': bool(self._cidpsso_token),
+            'token_valid': bool(self._jwt and time.time() < self._jwt_exp),
             'mtls_provisioned': bool(self._mtls_cert),
             'ca_pinned': bool(self.cert_dir and os.path.exists(os.path.join(self.cert_dir, 'ca.crt'))),
-            'base_url': self.base_url,
+            'base_url': f"https://{self.region_cfg['control_host']}",
         }
 
-    # ---------------------------------------------------------------- HTTP
+    # --------------------------------------------------------------- signers
 
-    def _endpoint(self, dotted):
-        value = _pick(self.endpoints, dotted, default='')
-        if value and (not value.startswith('/') or '://' in value):
-            raise GeelyApiError(f'Endpoint {dotted} must be a relative path starting with "/".')
-        return value
+    def _sign_ecarx_headers(self, method, url, body_bytes):
+        """7-field HMAC-SHA1 ECARX signer matching Geely Global mobile app."""
+        app_id = self.region_cfg.get('app_id', '')
+        app_secret = self.region_cfg.get('app_secret', '')
+        if not app_id or not app_secret:
+            raise GeelyApiError(f'Missing app_id/app_secret for region {self.region}.')
 
-    def _is_session_invalid(self, status_code, body):
-        codes = [str(c) for c in self.endpoints.get('session_invalid_codes', [])]
-        body_code = str(_pick(body, 'code', 'errorCode', 'error_code', default='')) if isinstance(body, dict) else ''
-        return status_code in (401, 403) or (body_code and body_code in codes)
+        parsed = urlparse(url)
+        nonce = _make_nonce()
+        ts_ms = int(time.time() * 1000)
+        accept = 'application/json;responseformat=3'
+        canonical_headers = f'x-api-signature-nonce:{nonce}\nx-api-signature-version:1.0\n'
+        qis = sorted(parse_qsl(parsed.query, keep_blank_values=True), key=lambda kv: kv[0])
+        canonical_query = '&'.join(f'{k}={_percent_encode_value(v)}' for k, v in qis)
+        md5_b64 = base64.b64encode(hashlib.md5(body_bytes).digest()).decode()
+        sign_str = '\n'.join([accept, canonical_headers, canonical_query, md5_b64, str(ts_ms), method.upper(), parsed.path])
+        sig = base64.b64encode(hmac.new(app_secret.encode(), sign_str.encode(), hashlib.sha1).digest()).decode()
 
-    def _compute_signature(self, method, path, timestamp, nonce, body_str):
-        """Compute ECARX X-SIGNATURE (HMAC-SHA1) when signing.app_secret is configured."""
-        signing = self.endpoints.get('signing') or {}
-        secret = signing.get('app_secret') or ''
-        if not secret:
-            return ''
-        canonical = f'{method.upper()}\n{path}\n{timestamp}\n{nonce}\n{body_str}'
-        digest = hmac.new(secret.encode('utf-8'), canonical.encode('utf-8'), hashlib.sha1).digest()
-        return base64.b64encode(digest).decode('ascii')
+        return {
+            'X-APP-ID': app_id,
+            'Accept': accept,
+            'X-AGENT-TYPE': 'android',
+            'X-DEVICE-TYPE': 'mobile',
+            'X-OPERATOR-CODE': 'geely',
+            'X-DEVICE-IDENTIFIER': self._device_id,
+            'X-ENV-TYPE': 'production',
+            'X-VERSION': 'geelyNew',
+            'X-TIMEZONE': 'UTC',
+            'Accept-Language': 'en_US',
+            'Content-Type': 'application/json; charset=utf-8',
+            'X-api-signature-version': '1.0',
+            'X-api-signature-nonce': nonce,
+            'X-timestamp': str(ts_ms),
+            'X-signature': sig,
+            'user-agent': 'okhttp/4.11.0',
+        }
 
-    def _request(self, method, path, payload=None, authenticated=True, allow_refresh=True):
-        """Execute an HTTPS request with strict TLS, optional mTLS, and session-invalidation handling."""
-        if not path:
-            raise GeelyApiError('Endpoint is not configured. Set it in the endpoint override editor.')
-        if authenticated:
-            self.ensure_authenticated()
+    def _cidp_headers(self, include_token=False):
+        rt = int(time.time() * 1000)
+        headers = {
+            'Content-Type': 'application/json',
+            'User-Agent': 'geely/1.9.8 (iPhone; iOS 26.3.1; Scale/3.00)',
+            'version': '1.9.8',
+            'devicename': 'Jeedom',
+            'model': 'iPhone',
+            'system-flag': '1',
+            'systemversion': '26.3.1',
+            'countrycode': self.country_code,
+            'accept-language': 'en-GB',
+            'lang': 'en-GB',
+            'accept': '*/*',
+            'devicehardwareidfa': self._idfa,
+            'devicehardwareidfv': self._idfv,
+            'requesttime': str(rt),
+            'requestid': f'{rt}{secrets.token_hex(6)}',
+        }
+        if include_token and self._cidpsso_token:
+            headers['token'] = self._cidpsso_token
+        if include_token and self._user_id:
+            headers['userid'] = str(self._user_id)
+        return headers
 
-        timestamp = str(int(time.time() * 1000))
-        nonce = uuid.uuid4().hex
-        body_str = json.dumps(payload, separators=(',', ':')) if payload is not None else ''
-        signing = self.endpoints.get('signing') or {}
-        headers = {'X-Timestamp': timestamp}
-        nonce_header = signing.get('nonce_header')
-        if nonce_header:
-            headers[nonce_header] = nonce
-        sig = self._compute_signature(method, path, timestamp, nonce, body_str)
-        sig_header = signing.get('signature_header')
-        if sig and sig_header:
-            headers[sig_header] = sig
-
-        country_header = self.endpoints.get('country_header')
-        device_header = self.endpoints.get('device_header')
-        if country_header:
-            headers[country_header] = self.country_code
-        if device_header and self._device_id:
-            headers[device_header] = self._device_id
-        if authenticated and self._access_token:
-            headers['Authorization'] = f'Bearer {self._access_token}'
-
+    def _ecarx_request(self, host, method, path, body_dict=None, use_mtls=True, extra_headers=None):
+        body_bytes = json.dumps(body_dict, separators=(',', ':')).encode('utf-8') if body_dict is not None else b''
+        url = f'https://{host}{path}'
+        headers = self._sign_ecarx_headers(method, url, body_bytes)
+        if extra_headers:
+            headers.update(extra_headers)
         try:
-            response = self.session.request(
-                method=method,
-                url=f'{self.base_url}{path}',
-                json=payload if payload is not None else None,
-                headers=headers,
-                cert=self._mtls_cert,
-                timeout=20,
-                verify=True,
+            resp = self.session.request(
+                method=method, url=url, data=body_bytes if body_bytes else None,
+                headers=headers, cert=(self._mtls_cert if use_mtls else None),
+                timeout=25, verify=True,
             )
+            return resp.json()
         except requests.RequestException as exc:
             raise GeelyApiError(f'Geely API request error on {path}: {exc}') from exc
-
-        try:
-            body = response.json()
-        except ValueError:
-            body = {}
-
-        if authenticated and self._is_session_invalid(response.status_code, body):
-            if allow_refresh and self._refresh_token:
-                logging.info('Session rejected on %s; attempting token refresh.', path)
-                self._access_token = None
-                self._do_refresh()
-                return self._request(method, path, payload, authenticated, allow_refresh=False)
-            self._clear_tokens()
-            raise SessionInvalidated('Geely session invalidated (expired or opened on another device). Please log in again.')
-
-        if response.status_code >= 400:
-            message = _pick(body, 'message', 'msg', 'error_description', 'error', default=response.reason)
-            raise GeelyApiError(f'Geely API {response.status_code} on {path}: {message}')
-
-        unwrap = self.endpoints.get('response_unwrap_key')
-        if unwrap and isinstance(body, dict) and isinstance(body.get(unwrap), (dict, list)):
-            return body[unwrap]
-        return body
+        except ValueError as exc:
+            raise GeelyApiError(f'Invalid JSON response on {path}') from exc
 
     # ----------------------------------------------------------- auth flow
 
@@ -354,289 +373,371 @@ class GeelyApiClient:
             raise GeelyApiError(f'Authentication rate-limited; retry in {remaining}s.')
 
     def auth_start(self, email, country_code='ES'):
-        """Start interactive login. Returns a captcha descriptor for the human admin to solve, or type none."""
+        """Return interactive GeeTest v4 challenge descriptor for the human admin to solve."""
         self._check_backoff()
         self.country_code = (country_code or self.country_code).upper()
-        path = self._endpoint('auth.captcha_init')
-        if not path:
-            return {'captcha': {'type': 'none'}}
-        data = self._request('POST', path, {'email': email, 'countryCode': self.country_code}, authenticated=False)
-        captcha_id = _pick(data, 'captcha_id', 'captchaId')
-        if captcha_id:
-            return {'captcha': {'type': 'geetest_v4', 'captcha_id': str(captcha_id)}}
-        gt = _pick(data, 'gt')
-        challenge = _pick(data, 'challenge')
-        if gt and challenge:
-            return {'captcha': {
-                'type': 'geetest_v3',
-                'gt': str(gt),
-                'challenge': str(challenge),
-                'new_captcha': bool(_pick(data, 'new_captcha', default=True)),
-                'offline': not bool(_pick(data, 'success', default=1)),
-            }}
-        return {'captcha': {'type': 'none'}}
-
-    @staticmethod
-    def sanitize_captcha_result(captcha):
-        """Keep only known captcha result fields (strings, bounded length)."""
-        if not isinstance(captcha, dict):
-            return {}
-        clean = {}
-        for key in CAPTCHA_V4_KEYS + CAPTCHA_V3_KEYS:
-            value = captcha.get(key)
-            if isinstance(value, (str, int)) and len(str(value)) <= 1024:
-                clean[key] = str(value)
-        return clean
+        # Geely's /cidpsso/captcha/v3/getCaptcha expects a GeeTest v4 captcha solved in browser.
+        return {'captcha': {'type': 'geetest_v4', 'captcha_id': '72e093910935347a885852f80967f6b4'}}
 
     def request_otp(self, email, country_code='ES', captcha=None):
-        """Request a 6-digit email OTP, forwarding the captcha result solved by the admin."""
+        """Send 6-digit email OTP using the human-solved GeeTest v4 result."""
         if not email:
-            raise GeelyApiError('Email is required to request an OTP code.')
+            raise GeelyApiError('Email is required.')
         self._check_backoff()
         self.country_code = (country_code or self.country_code).upper()
-        payload = {'email': email, 'countryCode': self.country_code, 'deviceId': self._device_id}
-        payload.update(self.sanitize_captcha_result(captcha))
+        c = captcha if isinstance(captcha, dict) else {}
+        if not all(c.get(k) for k in ('lot_number', 'captcha_output', 'pass_token', 'gen_time')):
+            raise GeelyApiError('Human verification challenge must be completed first.')
+
+        login_host = self.endpoints['login_host']
+        path = self.endpoints['auth']['get_captcha']
+        body = {
+            'captchaType': '2',
+            'passToken': str(c['pass_token']),
+            'platform': 'ios-login',
+            'lotNumber': str(c['lot_number']),
+            'captchaOutput': str(c['captcha_output']),
+            'genTime': str(c['gen_time']),
+            'email': email,
+            'captchaScene': '101',
+        }
         try:
-            self._request('POST', self._endpoint('auth.send_code'), payload, authenticated=False)
-        except GeelyApiError:
+            r = self.session.post(f'{login_host}{path}', headers=self._cidp_headers(), json=body, timeout=20, verify=True)
+            data = r.json()
+        except (requests.RequestException, ValueError) as exc:
             self._record_auth_failure()
-            raise
+            raise GeelyApiError(f'OTP request failed: {exc}') from exc
+
+        if not (data.get('success') or data.get('code') == 10000000):
+            self._record_auth_failure()
+            raise GeelyApiError(f"Geely rejected OTP request: {data.get('message') or data.get('code')}")
         return {'otp_sent': True}
 
     def verify_otp_and_provision_mtls(self, email, otp_code, country_code='ES'):
-        """Verify the OTP, persist tokens, then provision the mTLS client certificate if needed."""
+        """Verify 6-digit OTP -> cidpsso token -> discover region -> provision EC P-256 mTLS cert."""
         if not email or not otp_code:
             raise GeelyApiError('Email and 6-digit OTP code are required.')
         self._check_backoff()
         self.country_code = (country_code or self.country_code).upper()
+
+        login_host = self.endpoints['login_host']
+        path = self.endpoints['auth']['login']
+        body = {
+            'countryCode': self.country_code,
+            'account': email,
+            'code': str(otp_code).strip(),
+            'registerSource': 102,
+            'loginType': 3,
+            'accountType': 2,
+        }
         try:
-            data = self._request('POST', self._endpoint('auth.verify_code'), {
-                'email': email,
-                'code': str(otp_code).strip(),
-                'countryCode': self.country_code,
-                'deviceId': self._device_id,
-            }, authenticated=False)
-            self._store_tokens(data)
-        except GeelyApiError:
+            r = self.session.post(f'{login_host}{path}', headers=self._cidp_headers(), json=body, timeout=20, verify=True)
+            resp = r.json()
+        except (requests.RequestException, ValueError) as exc:
             self._record_auth_failure()
-            raise
+            raise GeelyApiError(f'OTP verification failed: {exc}') from exc
+
+        if resp.get('code') != 10000000:
+            self._record_auth_failure()
+            raise GeelyApiError(f"Invalid OTP or login rejected: {resp.get('message') or resp.get('code')}")
+
+        data = resp.get('data') or {}
+        self._cidpsso_token = data.get('token')
+        self._user_id = str(data.get('userId') or data.get('id') or '')
+        if not self._cidpsso_token or not self._user_id:
+            raise GeelyApiError('Login response missing token or userId.')
+
+        # Derive telematics region from login response (tspInfo[].serviceRegion / edgeInfo.code).
+        derived_region = self._derive_region(data)
+        if derived_region in self.endpoints.get('regions', {}):
+            self.region = derived_region
+            self.reload_endpoints()
+
         self._consecutive_failures = 0
         self._next_retry_at = 0.0
-        logging.info('OTP verified; session established.')
+        self._save_session()
 
         provisioned = bool(self._mtls_cert)
-        if not provisioned and self._endpoint('auth.provision_cert'):
+        if not provisioned:
             provisioned = self.provision_mtls()['mtls_provisioned']
-        return {'verified': True, 'mtls_provisioned': provisioned}
+        return {'verified': True, 'mtls_provisioned': provisioned, 'region': self.region}
 
-    def _generate_key_and_csr(self, key_path, csr_path):
-        """Generate a private key and CSR locally with the openssl CLI (no shell, umask 077)."""
-        key_type = self.endpoints.get('csr_key_type', 'rsa:2048')
-        if key_type not in ALLOWED_CSR_KEY_TYPES:
-            key_type = 'rsa:2048'
-        if key_type.startswith('ec:'):
-            newkey = ['-newkey', 'ec', '-pkeyopt', f'ec_paramgen_curve:{key_type.split(":", 1)[1]}']
-        else:
-            newkey = ['-newkey', key_type]
-        cmd = ['openssl', 'req', '-new', *newkey, '-nodes', '-keyout', key_path, '-out', csr_path,
-               '-subj', f'/CN={self._device_id}']
+    def _derive_region(self, login_data):
+        for entry in (login_data.get('tspInfo') or []):
+            if entry.get('serviceRegion'):
+                return str(entry['serviceRegion']).upper()
+        edge = login_data.get('edgeInfo') or {}
+        return str(edge.get('code') or self.region).upper()
+
+    def _generate_ec_csr(self, key_path, csr_path):
+        """Generate EC P-256 private key and CSR locally via openssl CLI (0600, private key stays local)."""
+        if not self._user_id:
+            raise GeelyApiError('User ID is required to generate mTLS CSR.')
+        cn_short = hashlib.sha256(str(self._user_id).encode()).hexdigest()[:8]
+        subj = f'/C=CN/ST=ZheJiang/L=Hangzhou/O=ECARX/OU=CloudDept/CN={cn_short}'
+        cmd = ['openssl', 'req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
+               '-nodes', '-keyout', key_path, '-out', csr_path, '-subj', subj]
         old_umask = os.umask(0o077)
         try:
             subprocess.run(cmd, check=True, timeout=60, capture_output=True)
         except (OSError, subprocess.SubprocessError) as exc:
-            raise GeelyApiError(f'Local CSR generation failed: {exc}') from exc
+            raise GeelyApiError(f'Local EC P-256 CSR generation failed: {exc}') from exc
         finally:
             os.umask(old_umask)
         os.chmod(key_path, 0o600)
 
     def provision_mtls(self):
-        """Create a local key/CSR, submit the CSR, and store the issued client certificate (0600)."""
-        if not self.cert_dir:
-            raise GeelyApiError('Certificate directory is not configured.')
+        """Provision per-device mTLS client certificate via /auth/cert/info + /auth/cert/file."""
+        if not self.cert_dir or not self._cidpsso_token or not self._user_id:
+            raise GeelyApiError('Active cidpsso session is required before provisioning mTLS.')
         os.makedirs(self.cert_dir, mode=0o700, exist_ok=True)
         key_tmp = os.path.join(self.cert_dir, 'client.key.pending')
         csr_tmp = os.path.join(self.cert_dir, 'client.csr.pending')
+        cert_host = self.region_cfg['cert_host']
+
         try:
-            self._generate_key_and_csr(key_tmp, csr_tmp)
+            self._generate_ec_csr(key_tmp, csr_tmp)
             with open(csr_tmp, 'r', encoding='utf-8') as handle:
                 csr_pem = handle.read()
-            data = self._request('POST', self._endpoint('auth.provision_cert'), {
-                'csr': csr_pem,
-                'deviceId': self._device_id,
-            })
-            cert_pem = _pick(data, 'certificate', 'client_cert', 'clientCert', 'cert')
-            if not cert_pem or 'BEGIN CERTIFICATE' not in str(cert_pem):
-                raise GeelyApiError('Provisioning response did not include a PEM client certificate.')
+
+            info_resp = self._ecarx_request(
+                cert_host, 'POST', self.endpoints['auth']['cert_info'],
+                {'checkValue': str(self._user_id)}, use_mtls=False,
+            )
+            if info_resp.get('code') != 1000:
+                raise GeelyApiError(f"cert/info failed: {info_resp.get('message') or info_resp.get('code')}")
+            check_code = info_resp['data']['checkCode']
+
+            device_for_cert = hashlib.sha256(f'{self._user_id}_jeedom'.encode()).hexdigest()
+            file_resp = self._ecarx_request(
+                cert_host, 'POST', self.endpoints['auth']['cert_file'],
+                {
+                    'csr': csr_pem,
+                    'identityType': 'geelyos',
+                    'accessToken': self._cidpsso_token,
+                    'deviceId': device_for_cert,
+                    'checkCode': check_code,
+                },
+                use_mtls=False,
+            )
+            if file_resp.get('code') != 1000:
+                raise GeelyApiError(f"cert/file failed: {file_resp.get('message') or file_resp.get('code')}")
+
+            cert_pem = file_resp['data']['cert']
             _write_secret(os.path.join(self.cert_dir, 'client.crt'), str(cert_pem).strip() + '\n')
             os.replace(key_tmp, os.path.join(self.cert_dir, 'client.key'))
-            ca_pem = _pick(data, 'ca_chain', 'caChain', 'ca')
-            if ca_pem and 'BEGIN CERTIFICATE' in str(ca_pem):
-                _write_secret(os.path.join(self.cert_dir, 'ca.crt'), str(ca_pem).strip() + '\n')
-                self._build_http_session()
             self._mtls_cert = self._resolve_mtls_pair()
-            logging.info('mTLS client certificate provisioned and stored securely.')
+            logging.info('mTLS EC P-256 client certificate provisioned securely.')
             return {'mtls_provisioned': True}
         finally:
-            for path in (key_tmp, csr_tmp):
-                if os.path.exists(path):
-                    os.remove(path)
+            for p in (key_tmp, csr_tmp):
+                if os.path.exists(p):
+                    os.remove(p)
 
-    def ensure_authenticated(self):
-        """Ensure a valid access token exists, refreshing or logging in when possible."""
-        if self._access_token and time.time() < (self._token_expires_at - 60):
-            return
-        self._check_backoff()
-        if self._refresh_token:
-            self._do_refresh()
-            return
-        if self.username and self.password and self._endpoint('auth.password_login'):
-            self._do_password_login()
-            return
-        raise SessionInvalidated('No active Geely session. Complete the email OTP login in the plugin configuration.')
+    # -------------------------------------------------------- JWT lifecycle
 
-    def _do_refresh(self):
+    def _get_access_code(self):
+        if not self._cidpsso_token:
+            raise SessionInvalidated('No active Geely session. Complete email OTP login in configuration.')
+        app_host = self.region_cfg['app_host']
+        path = self.endpoints['auth']['get_code']
         try:
-            data = self._request('POST', self._endpoint('auth.refresh'),
-                                 {'refresh_token': self._refresh_token, 'deviceId': self._device_id},
-                                 authenticated=False)
-            self._store_tokens(data)
-        except SessionInvalidated:
-            raise
-        except GeelyApiError as exc:
-            self._clear_tokens()
-            raise SessionInvalidated(f'Token refresh failed: {exc}') from exc
+            r = self.session.post(
+                f'https://{app_host}{path}', headers=self._cidp_headers(include_token=True),
+                json={'state': str(uuid.uuid4())}, timeout=15, verify=True,
+            )
+            j = r.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise GeelyApiError(f'getCode failed: {exc}') from exc
+        if j.get('code') in AUTH_FAILURE_CODES:
+            self._clear_session_tokens()
+            raise SessionInvalidated('Geely cidpsso token revoked (logged in elsewhere or expired).')
+        if j.get('code') != 10000000:
+            raise GeelyApiError(f"getCode failed: {j.get('message') or j.get('code')}")
+        return j['data']['accessCode']
 
-    def _do_password_login(self):
-        try:
-            data = self._request('POST', self._endpoint('auth.password_login'), {
-                'username': self.username,
-                'password': self.password,
-                'countryCode': self.country_code,
-                'deviceId': self._device_id,
-            }, authenticated=False)
-            self._store_tokens(data)
-        except GeelyApiError:
-            self._record_auth_failure()
-            raise
-        self._consecutive_failures = 0
+    def _refresh_jwt(self):
+        ac = self._get_access_code()
+        j = self._ecarx_request(
+            self.region_cfg['control_host'], 'POST', self.endpoints['auth']['session_secure'],
+            {'authCode': ac}, use_mtls=True,
+        )
+        if j.get('code') in AUTH_FAILURE_CODES:
+            self._clear_session_tokens()
+            raise SessionInvalidated('Geely session/secure rejected authentication.')
+        if j.get('code') not in (1000, '1000'):
+            raise GeelyApiError(f"session/secure failed: {j.get('message') or j.get('code')}")
+        d = j['data']
+        self._jwt = d['accessToken']
+        self._jwt_uid = str(d.get('userId') or self._user_id or '')
+        self._jwt_exp = time.time() + int(d.get('expiresIn', 7200))
+        self._refresh_token = d.get('refreshToken') or self._refresh_token
+        self._save_session()
+
+    def _ensure_jwt(self):
+        if not self._mtls_cert:
+            raise SessionInvalidated('mTLS client certificate missing. Complete OTP login or provision mTLS.')
+        if not self._jwt or time.time() > (self._jwt_exp - 60):
+            self._refresh_jwt()
+        return self._jwt
+
+    def _control_headers(self, vin):
+        meta = self._vehicle_meta.get(vin, {})
+        series = meta.get('series') or 'E245-J1'
+        return {
+            'Authorization': self._ensure_jwt(),
+            'X-CLIENT-ID': CLIENT_ID,
+            'X-VEHICLE-SERIES': series,
+            'X-VEHICLE-MODEL': series,
+            'X-Vehicle-IDENTIFIER': vin,
+        }
+
+    def _authed_control_call(self, vin, method, path, body_dict=None):
+        host = self.region_cfg['control_host']
+        j = self._ecarx_request(host, method, path, body_dict, use_mtls=True, extra_headers=self._control_headers(vin))
+        if j.get('code') in (1402, '1402'):
+            self._jwt = None
+            self._jwt_exp = 0.0
+            self._refresh_jwt()
+            j = self._ecarx_request(host, method, path, body_dict, use_mtls=True, extra_headers=self._control_headers(vin))
+        if j.get('code') in AUTH_FAILURE_CODES:
+            self._clear_session_tokens()
+            raise SessionInvalidated(f'Geely control call rejected ({j.get("code")}).')
+        return j
 
     # ----------------------------------------------------------- data APIs
 
-    def get_profile(self):
-        return self._request('GET', self._endpoint('account.profile'))
-
     def get_vehicles(self):
-        data = self._request('GET', self._endpoint('vehicle.list'))
-        vehicles = data if isinstance(data, list) else _pick(data, 'vehicles', 'list', 'records', default=[])
-        return vehicles if isinstance(vehicles, list) else []
+        if not self._cidpsso_token:
+            raise SessionInvalidated('No active Geely session.')
+        app_host = self.region_cfg['app_host']
+        path = self.endpoints['auth']['control_cars']
+        try:
+            r = self.session.get(
+                f'https://{app_host}{path}', headers=self._cidp_headers(include_token=True),
+                timeout=20, verify=True,
+            )
+            j = r.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise GeelyApiError(f'controlCars failed: {exc}') from exc
+        if j.get('code') in AUTH_FAILURE_CODES:
+            self._clear_session_tokens()
+            raise SessionInvalidated('Geely cidpsso token revoked.')
+        cars = j.get('data') or []
+        for car in cars:
+            vin = str(car.get('vin', '')).upper()
+            if vin:
+                self._vehicle_meta[vin] = {
+                    'series': car.get('series') or car.get('modelCode') or 'E245-J1',
+                    'model': car.get('nickname') or car.get('model') or 'Geely',
+                    'power_type': car.get('powerType') or 'EV',
+                }
+        self._save_session()
+        return cars
 
     def get_vehicle_capabilities(self, vin):
-        try:
-            data = self._request('GET', self._endpoint('vehicle.capability').format(vin=vin))
-        except SessionInvalidated:
-            raise
-        except GeelyApiError:
-            return {'powertrain': 'EV', 'features': {}}
-        return {
-            'powertrain': str(_pick(data, 'powertrain', 'energyType', default='EV')).upper(),
-            'features': data if isinstance(data, (dict, list)) else {},
-        }
+        path = self.endpoints['vehicle']['capability'].format(vin=vin)
+        j = self._authed_control_call(vin, 'GET', path)
+        items = _walk(j, 'data', 'list', default=[])
+        meta = self._vehicle_meta.get(vin, {})
+        return {'powertrain': str(meta.get('power_type') or 'EV').upper(), 'features': items}
 
     def get_vehicle_status(self, vin):
-        """Fetch and normalize telemetry with tolerant key lookup."""
-        d = self._request('GET', self._endpoint('vehicle.status').format(vin=vin))
-        lat = _pick(d, 'position.latitude', 'location.lat', 'latitude')
-        lon = _pick(d, 'position.longitude', 'location.lng', 'longitude')
+        uid = self._jwt_uid or self._user_id or ''
+        path = self.endpoints['vehicle']['status'].format(vin=vin, user_id=uid)
+        resp = self._authed_control_call(vin, 'GET', path)
+        d = resp.get('data') if isinstance(resp.get('data'), dict) else {}
 
-        def flag(*keys):
-            return 1 if _pick(d, *keys, default=False) in (True, 1, '1', 'true', 'open', 'locked', 'on') else 0
+        basic = _walk(d, 'vehicleStatus', 'basicVehicleStatus', default={})
+        add = _walk(d, 'vehicleStatus', 'additionalVehicleStatus', default={})
+        ev = add.get('electricVehicleStatus') or {}
+        maint = add.get('maintenanceStatus') or {}
+        clim = add.get('climateStatus') or {}
+        safe = add.get('drivingSafetyStatus') or {}
+        pos = basic.get('position') or {}
+        bat12 = maint.get('mainBatteryStatus') or {}
 
+        lat = _decode_coord(pos.get('latitude'), 90.0)
+        lon = _decode_coord(pos.get('longitude'), 180.0)
+        conn = str(ev.get('statusOfChargerConnection', '0'))
+        charging_map = {'0': 'idle', '1': 'plugged_in', '2': 'plugged_in', '3': 'charging'}
+
+        def is_on(val, truthy=('1', 1, True, 'true')):
+            return 1 if val in truthy else 0
+
+        meta = self._vehicle_meta.get(vin, {})
         return {
             'vin': vin,
-            'model': _pick(d, 'model', 'modelName', 'vehicleModel', default='Geely Vehicle'),
-            'year': _pick(d, 'year', 'modelYear', default=''),
-            'trim': _pick(d, 'trim', 'trimName', default=''),
-            'powertrain': str(_pick(d, 'powertrain', 'energyType', default='EV')).upper(),
-            'soc': _pick(d, 'battery.soc', 'evStatus.soc', 'soc', default=0),
-            'range': _pick(d, 'battery.range_km', 'evStatus.range', 'range', default=0),
-            'range_full': _pick(d, 'battery.range_full_km', 'evStatus.fullRange', default=0),
-            'charging_status': _pick(d, 'battery.charging_status', 'evStatus.chargeState', default='idle'),
-            'charging_power_kw': _pick(d, 'battery.charging_power_kw', 'evStatus.chargePower', default=0),
-            'plug_status': flag('battery.plugged_in', 'evStatus.plugged'),
-            'time_to_full_min': _pick(d, 'battery.time_to_full_min', 'evStatus.timeToFull', default=0),
-            'scheduled_charge': flag('battery.scheduled_charge', 'evStatus.scheduled'),
-            'fuel_level': _pick(d, 'fuel.level_pct', 'fuelLevel', default=0),
-            'fuel_range': _pick(d, 'fuel.range_km', 'fuelRange', default=0),
-            'lock_status': flag('security.locked', 'doorLockStatus', 'locked'),
-            'climate_status': flag('climate.active', 'climateStatus.active'),
-            'target_temp': _pick(d, 'climate.target_temp_c', 'climateStatus.targetTemp', default=22),
-            'defrost_status': flag('climate.defrost', 'climateStatus.defrost'),
-            'g_clean_status': flag('climate.g_clean', 'climateStatus.purifier'),
-            'interior_temp': _pick(d, 'climate.interior_temp_c', 'climateStatus.interiorTemp', default=0),
-            'exterior_temp': _pick(d, 'climate.exterior_temp_c', 'climateStatus.exteriorTemp', default=0),
-            'battery_12v': _pick(d, 'diagnostics.battery_12v_v', 'maintenance.batteryVoltage', default=12.6),
-            'service_days': _pick(d, 'diagnostics.service_days', 'maintenance.daysToService', default=0),
-            'service_km': _pick(d, 'diagnostics.service_km', 'maintenance.distanceToService', default=0),
-            'tpms_fl': _pick(d, 'tpms.front_left_bar', 'tyre.frontLeft', default=2.5),
-            'tpms_fr': _pick(d, 'tpms.front_right_bar', 'tyre.frontRight', default=2.5),
-            'tpms_rl': _pick(d, 'tpms.rear_left_bar', 'tyre.rearLeft', default=2.5),
-            'tpms_rr': _pick(d, 'tpms.rear_right_bar', 'tyre.rearRight', default=2.5),
-            'door_fl': flag('doors.front_left', 'doorStatus.driver'),
-            'door_fr': flag('doors.front_right', 'doorStatus.passenger'),
-            'door_rl': flag('doors.rear_left', 'doorStatus.rearLeft'),
-            'door_rr': flag('doors.rear_right', 'doorStatus.rearRight'),
-            'trunk_open': flag('doors.trunk', 'doorStatus.trunk'),
-            'hood_open': flag('doors.hood', 'doorStatus.hood'),
-            'sunroof_open': flag('doors.sunroof', 'windowStatus.sunroof'),
-            'windows_open': flag('doors.windows', 'windowStatus.anyOpen'),
-            'driver_seatbelt': flag('security.driver_seatbelt', 'seatbelt.driver'),
-            'location': f'{lat},{lon}' if lat is not None and lon is not None else '',
-            'odometer': _pick(d, 'odometer_km', 'odometer', 'mileage', default=0),
+            'model': meta.get('model', 'Geely'),
+            'powertrain': str(meta.get('power_type') or 'EV').upper(),
+            'soc': ev.get('chargeLevel', 0),
+            'range': ev.get('distanceToEmptyOnBatteryOnly', 0),
+            'charging_status': charging_map.get(conn, 'idle'),
+            'plug_status': 1 if conn in ('1', '2', '3') else 0,
+            'time_to_full_min': ev.get('timeToFullyCharged', 0),
+            'lock_status': 1 if str(safe.get('centralLockingStatus', '0')) == '1' else 0,
+            'climate_status': is_on(clim.get('preClimateActive')),
+            'defrost_status': is_on(clim.get('defrost')),
+            'g_clean_status': is_on(clim.get('airBlowerActive')),
+            'interior_temp': clim.get('interiorTemp', 0),
+            'exterior_temp': clim.get('exteriorTemp', 0),
+            'battery_12v': bat12.get('voltage', 12.6),
+            'tpms_fl': round(float(maint.get('tyreStatusDriver') or 250) / 100.0, 2),
+            'tpms_fr': round(float(maint.get('tyreStatusPassenger') or 250) / 100.0, 2),
+            'tpms_rl': round(float(maint.get('tyreStatusDriverRear') or 250) / 100.0, 2),
+            'tpms_rr': round(float(maint.get('tyreStatusPassengerRear') or 250) / 100.0, 2),
+            'door_fl': is_on(safe.get('doorOpenStatusDriver')),
+            'door_fr': is_on(safe.get('doorOpenStatusPassenger')),
+            'door_rl': is_on(safe.get('doorOpenStatusDriverRear')),
+            'door_rr': is_on(safe.get('doorOpenStatusPassengerRear')),
+            'trunk_open': is_on(safe.get('trunkOpenStatus')),
+            'hood_open': is_on(safe.get('engineHoodOpenStatus')),
+            'sunroof_open': is_on(clim.get('sunroofOpenStatus')),
+            'driver_seatbelt': is_on(safe.get('seatBeltStatusDriver'), ('true', True)),
+            'service_days': maint.get('daysToService', 0),
+            'service_km': maint.get('distanceToService', 0),
+            'location': f'{lat},{lon}' if (lat is not None and lon is not None) else '',
+            'odometer': maint.get('odometer', 0),
             'last_update': time.strftime('%Y-%m-%d %H:%M:%S'),
         }
 
-    @staticmethod
-    def _render_template(node, value):
-        """Recursively substitute {timestamp} and {value} placeholders in a command body."""
-        if isinstance(node, dict):
-            return {k: GeelyApiClient._render_template(v, value) for k, v in node.items()}
-        if isinstance(node, list):
-            return [GeelyApiClient._render_template(v, value) for v in node]
-        if node == '{value}':
-            return value
-        if node == '{timestamp}':
-            return str(int(time.time() * 1000))
-        return node
-
     def send_command(self, vin, command, value=None):
-        """Dispatch a remote command through the telematics or charge-server pipe."""
         spec = self.endpoints.get('commands', {}).get(command)
         if not spec:
             raise GeelyApiError(f'Unsupported vehicle command: {command}')
-        pipe = self.endpoints.get('pipes', {}).get(spec.get('pipe'))
-        if not pipe:
-            raise GeelyApiError(f'Command pipe not configured for: {command}')
-        path = pipe['path'].format(vin=vin)
-        if not path.startswith('/') or '://' in path:
-            raise GeelyApiError('Invalid command pipe path.')
 
-        body = self._render_template(spec.get('body', {}), value)
+        pipe = spec['pipe']
+        path = self.endpoints['pipes'][pipe].format(vin=vin)
         logging.info('Dispatching command "%s" for vehicle %s', command, self.mask_vin(vin))
-        result = self._request(pipe.get('method', 'PUT').upper(), path, body)
 
-        task_id = _pick(result, 'task_id', 'taskId', 'operationId') if isinstance(result, dict) else None
-        status_path = self._endpoint('vehicle.command_status')
-        if task_id and status_path:
-            return self._poll_command_status(status_path.format(vin=vin, task_id=task_id))
-        return result
+        if pipe == 'telematics':
+            params = []
+            for p in spec.get('params', []):
+                val = str(value) if p['value'] == '{value}' and value is not None else p['value']
+                params.append({'key': p['key'], 'value': val})
+            body = {
+                'command': spec['command'],
+                'creator': 'tc',
+                'operationScheduling': {
+                    'duration': spec.get('duration', 0),
+                    'interval': 0,
+                    'occurs': 1,
+                    'recurrentOperation': False,
+                },
+                'serviceId': spec['serviceId'],
+                'serviceParameters': params,
+                'timestamp': str(int(time.time() * 1000)),
+                'userId': self._jwt_uid or self._user_id or '',
+            }
+            resp = self._authed_control_call(vin, 'PUT', path, body)
+        else:
+            body = copy.deepcopy(spec['body'])
+            body['timestamp'] = str(int(time.time() * 1000))
+            if body.get('bizType') == '6':
+                body['pin'] = vin
+                body['vin'] = vin
+            resp = self._authed_control_call(vin, 'POST', path, body)
 
-    def _poll_command_status(self, path, max_attempts=6):
-        for _ in range(max_attempts):
-            time.sleep(2)
-            status = self._request('GET', path)
-            state = str(_pick(status, 'state', 'status', default='')).lower()
-            if state in ('completed', 'success', 'succeeded'):
-                return status
-            if state in ('failed', 'error', 'rejected'):
-                raise GeelyApiError(_pick(status, 'message', default='Vehicle TCU rejected command.'))
-        return {'state': 'pending'}
+        if resp.get('code') not in (1000, '1000') or resp.get('success') not in (True, 'true'):
+            raise GeelyApiError(f"Geely rejected command: {resp.get('message') or resp.get('code')}")
+        return resp

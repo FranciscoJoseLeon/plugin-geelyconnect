@@ -227,6 +227,11 @@ try {
         ajax::success(geelyconnect::sendToDaemon(array('action' => 'provision_mtls'), 90));
     }
 
+    if ($action === 'checkDependencyUpdates') {
+        $updates = geelyconnect::checkDependencyUpdates(true);
+        ajax::success(array('updates' => $updates));
+    }
+
     if ($action === 'getEndpointOverrides') {
         $path = geelyconnect::getDataDir() . '/endpoints.json';
         ajax::success(array('json' => file_exists($path) ? (string) file_get_contents($path) : ''));

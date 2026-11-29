@@ -51,7 +51,8 @@ $('#bt_syncGeelyVehicles').off('click').on('click', function () {
 });
 
 /**
- * Render each command row in the Commands tab table.
+ * Render each command row in the Commands tab table, grouping Info commands
+ * (blue accent) above linked Action commands (amber accent).
  *
  * @param {Object} _cmd
  */
@@ -63,7 +64,10 @@ function addCmdToTable(_cmd) {
         _cmd.configuration = {};
     }
 
-    var tr = '<tr class="cmd" data-cmd_id="' + init(_cmd.id) + '">';
+    var isAction = (init(_cmd.type) === 'action');
+    var borderStyle = isAction ? 'border-left: 3px solid #f59e0b;' : 'border-left: 3px solid #38bdf8;';
+
+    var tr = '<tr class="cmd" data-cmd_id="' + init(_cmd.id) + '" style="' + borderStyle + '">';
     tr += '<td class="hidden-xs"><span class="cmdAttr" data-l1key="id"></span></td>';
     tr += '<td>';
     tr += '<div class="input-group">';
@@ -73,22 +77,33 @@ function addCmdToTable(_cmd) {
     tr += '</div>';
     tr += '</td>';
     tr += '<td>';
-    tr += '<span class="type" type="' + init(_cmd.type) + '">' + jeedom.cmd.availableType() + '</span>';
+    tr += '<span class="type" type="' + init(_cmd.type) + '" style="display:none;">' + jeedom.cmd.availableType() + '</span>';
     tr += '<span class="subType" subType="' + init(_cmd.subType) + '"></span>';
     tr += '</td>';
     tr += '<td>';
+    if (isAction) {
+        tr += '<select class="cmdAttr form-control input-sm" data-l1key="value" title="{{Linked Info command}}"><option value="">{{None}}</option></select>';
+    } else {
+        tr += '<span class="cmdAttr" data-l1key="htmlstate"></span>';
+    }
+    tr += '</td>';
+    tr += '<td>';
     tr += '<label class="checkbox-inline"><input type="checkbox" class="cmdAttr" data-l1key="isVisible" checked/>{{Visible}}</label> ';
-    tr += '<label class="checkbox-inline"><input type="checkbox" class="cmdAttr" data-l1key="isHistorized" checked/>{{Historize}}</label> ';
-    if (init(_cmd.type) === 'action') {
+    if (!isAction) {
+        tr += '<label class="checkbox-inline"><input type="checkbox" class="cmdAttr" data-l1key="isHistorized" checked/>{{Historize}}</label> ';
+        tr += '<label class="checkbox-inline"><input type="checkbox" class="cmdAttr" data-l1key="display" data-l2key="invertBinary"/>{{Invert}}</label>';
+    } else {
         tr += '<label class="checkbox-inline"><input type="checkbox" class="cmdAttr" data-l1key="configuration" data-l2key="actionConfirm"/>{{Confirm}}</label>';
     }
     tr += '</td>';
-    tr += '<td><span class="cmdAttr" data-l1key="htmlstate"></span></td>';
     tr += '<td>';
     if (is_numeric(_cmd.id)) {
         tr += '<a class="btn btn-default btn-xs cmdAction" data-action="configure"><i class="fas fa-cogs"></i></a> ';
-        tr += '<a class="btn btn-default btn-xs cmdAction" data-action="test"><i class="fas fa-rss"></i> {{Test}}</a>';
+        if (isAction) {
+            tr += '<a class="btn btn-success btn-xs cmdAction" data-action="test"><i class="fas fa-rss"></i> {{Test}}</a> ';
+        }
     }
+    tr += '<i class="fas fa-minus-circle pull-right cmdAction cursor" data-action="remove" title="{{Delete command}}"></i>';
     tr += '</td>';
     tr += '</tr>';
 
@@ -100,7 +115,8 @@ function addCmdToTable(_cmd) {
         error: function (error) {
             $('#div_alert').showAlert({message: error.message, level: 'danger'});
         },
-        success: function () {
+        success: function (result) {
+            $tr.find('.cmdAttr[data-l1key=value]').append(result);
             $tr.setValues(_cmd, '.cmdAttr');
             if (isset(_cmd.type)) {
                 $tr.find('.cmdAttr[data-l1key=type]').value(init(_cmd.type));

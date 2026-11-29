@@ -227,7 +227,7 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
             </div>
         </div>
 
-        <legend><i class="fas fa-shield-alt"></i> {{Security Safeguards}}</legend>
+        <legend><i class="fas fa-shield-alt"></i> {{Security Safeguards &amp; Private Update Alerts}}</legend>
 
         <div class="form-group">
             <label class="col-md-4 control-label">{{Optional Unlock PIN}}
@@ -244,6 +244,22 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                     <span class="input-group-btn">
                         <button type="button" class="btn btn-default" id="bt_geelyconnect_clear_pin" title="{{Clear saved unlock PIN}}">
                             <i class="fas fa-eraser"></i> {{Clear PIN}}
+                        </button>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="col-md-4 control-label">{{Private Notification Command}}
+                <sup><i class="fas fa-question-circle tooltips" title="{{Optional Jeedom action command (e.g., Telegram, Pushover, Mail) to notify you privately when a Python or upstream dependency updates.}}"></i></sup>
+            </label>
+            <div class="col-md-6">
+                <div class="input-group">
+                    <input type="text" class="configKey form-control" data-l1key="notify_cmd" placeholder="#1234# ({{Optional Jeedom message command ID}})" />
+                    <span class="input-group-btn">
+                        <button type="button" class="btn btn-default" id="bt_geelyconnect_check_deps" title="{{Check dependency updates now}}">
+                            <i class="fas fa-sync"></i> {{Check Updates}}
                         </button>
                     </span>
                 </div>
@@ -526,6 +542,29 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                 }
                 $('#geelyconnect_otp_input').val('');
                 $('#div_alert').showAlert({message: '{{OTP verified and mTLS certificate provisioned!}}', level: 'success'});
+            }
+        });
+    });
+
+    $('#bt_geelyconnect_check_deps').off('click').on('click', function () {
+        $.ajax({
+            type: 'POST',
+            url: 'plugins/geelyconnect/core/ajax/geelyconnect.ajax.php',
+            data: {action: 'checkDependencyUpdates'},
+            dataType: 'json',
+            error: function (request, status, error) {
+                handleAjaxError(request, status, error);
+            },
+            success: function (data) {
+                if (data.state !== 'ok') {
+                    $('#div_alert').showAlert({message: data.result, level: 'danger'});
+                    return;
+                }
+                var count = (data.result && data.result.updates) ? data.result.updates.length : 0;
+                var msg = count > 0
+                    ? '{{Dependency updates found:}} ' + count + ' ({{Details sent to your private notifications / Message Center}})'
+                    : '{{All dependencies are up to date.}}';
+                $('#div_alert').showAlert({message: msg, level: count > 0 ? 'warning' : 'success'});
             }
         });
     });

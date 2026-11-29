@@ -195,16 +195,19 @@ $eqLogics = eqLogic::byType($plugin->getId());
             </div>
 
             <div role="tabpanel" class="tab-pane" id="commandtab">
+                <div class="alert alert-info" style="margin-top:10px;margin-bottom:10px;">
+                    {{Commands are automatically created from vehicle capabilities. Info commands (binary, numeric, string) are listed first, followed by linked Action commands.}}
+                </div>
                 <div class="table-responsive">
                     <table id="table_cmd" class="table table-bordered table-condensed">
                         <thead>
                             <tr>
-                                <th class="hidden-xs" style="min-width:50px;width:70px;">{{ID}}</th>
-                                <th style="min-width:200px;width:320px;">{{Name}}</th>
-                                <th>{{Type}}</th>
-                                <th style="min-width:200px;">{{Options}}</th>
-                                <th>{{Status}}</th>
-                                <th style="min-width:80px;width:200px;">{{Actions}}</th>
+                                <th class="hidden-xs" style="min-width:50px;width:65px;">{{ID}}</th>
+                                <th style="min-width:200px;width:280px;">{{Name}}</th>
+                                <th style="width:120px;">{{Type}}</th>
+                                <th style="min-width:160px;">{{Status}}</th>
+                                <th style="min-width:210px;">{{Options}}</th>
+                                <th style="min-width:110px;width:180px;">{{Actions}}</th>
                             </tr>
                         </thead>
                         <tbody>

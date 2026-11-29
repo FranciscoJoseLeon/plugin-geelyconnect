@@ -1,5 +1,11 @@
 # Changelog - Geely Connect
 
+## 1.3.0
+- Ported real Geely Global / ECARX protocol from `nitaybz/geely-global-ha` (MIT): 7-field HMAC-SHA1 signer, `cidpsso` interactive GeeTest v4 login -> `cidpcar` vehicle discovery -> EC P-256 CSR mTLS provisioning -> `getCode` + `/auth/account/session/secure` JWT exchange.
+- Aligned real status JSON paths (`vehicleStatus.basicVehicleStatus` / `additionalVehicleStatus`), GPS arc-millisecond decoding (`/3_600_000`), and verified `serviceId` commands (`RDL_2`, `RDU_2`, `RHL`, `RCE_2`, `RCC_2`, `RWS_2`, `PAI`, `bizType=6/7`).
+- Reordered Info commands first (binary, numeric, string) followed by linked Action commands in a Shelly-style command table.
+- Added private daily dependency & upstream update monitor (`cronDaily` + `notify_cmd`).
+
 ## 1.2.0
 - Added configurable endpoint map (`resources/geelyconnectd/endpoints.json` + `data/endpoints.json` overrides with Geely HTTPS host allowlist).
 - Added interactive human-solved GeeTest v3/v4 challenge relay in plugin configuration UI (`authStart` -> `requestOtp`).

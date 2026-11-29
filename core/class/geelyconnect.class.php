@@ -360,7 +360,126 @@ class geelyconnect extends eqLogic {
     }
 
     /**
-     * Automatically provision capability-driven Info, Alert, Guard, and Action commands.
+     * Daily cron hook: check privately for Python/upstream dependency updates.
+     *
+     * @return void
+     */
+    public static function cronDaily() {
+        self::checkDependencyUpdates(false);
+    }
+
+    /**
+     * Check PyPI and upstream reference repository for dependency updates and notify privately.
+     *
+     * @param bool $manual
+     * @return array<int, array<string, string>>
+     */
+    public static function checkDependencyUpdates($manual = false) {
+        $impactMap = array(
+            'certifi' => __('Updates root CA trust store for strict TLS verification.', __FILE__),
+            'requests' => __('HTTP/TLS security patches and connection stability improvements.', __FILE__),
+            'pycryptodomex' => __('Cryptographic primitives security and performance updates.', __FILE__)
+        );
+
+        $pythonBin = self::getPythonBinary();
+        $installed = array();
+        if (file_exists($pythonBin) && is_executable($pythonBin)) {
+            $out = array();
+            exec(escapeshellcmd($pythonBin) . ' -m pip list --format=json 2>/dev/null', $out);
+            $pkgs = json_decode(implode('', $out), true);
+            if (is_array($pkgs)) {
+                foreach ($pkgs as $pkg) {
+                    if (isset($pkg['name'], $pkg['version'])) {
+                        $installed[strtolower((string) $pkg['name'])] = (string) $pkg['version'];
+                    }
+                }
+            }
+        }
+
+        $notifiedRaw = (string) config::byKey('dep_notified_versions', 'geelyconnect', '{}');
+        $notified = json_decode($notifiedRaw, true);
+        if (!is_array($notified)) {
+            $notified = array();
+        }
+
+        $updates = array();
+        $ctx = stream_context_create(array(
+            'http' => array('timeout' => 8, 'user_agent' => 'GeelyConnect-Jeedom/1.2.0'),
+            'ssl' => array('verify_peer' => true, 'verify_peer_name' => true)
+        ));
+
+        foreach ($impactMap as $pkgName => $impact) {
+            if (!isset($installed[$pkgName])) {
+                continue;
+            }
+            $json = @file_get_contents('https://pypi.org/pypi/' . $pkgName . '/json', false, $ctx);
+            $data = $json !== false ? json_decode($json, true) : null;
+            $latest = isset($data['info']['version']) ? (string) $data['info']['version'] : '';
+            if ($latest !== '' && version_compare($latest, $installed[$pkgName], '>')) {
+                $updates[] = array(
+                    'package' => $pkgName,
+                    'current' => $installed[$pkgName],
+                    'latest' => $latest,
+                    'impact' => $impact
+                );
+                if ($manual || !isset($notified[$pkgName]) || $notified[$pkgName] !== $latest) {
+                    $msg = sprintf(
+                        __('Dependency update available: %s (%s -> %s). Impact: %s', __FILE__),
+                        $pkgName,
+                        $installed[$pkgName],
+                        $latest,
+                        $impact
+                    );
+                    self::sendPrivateNotification(__('Geely Connect - Dependency Update', __FILE__), $msg);
+                    $notified[$pkgName] = $latest;
+                }
+            }
+        }
+
+        // Check upstream reference release notes for protocol/feature improvements.
+        $ghJson = @file_get_contents('https://api.github.com/repos/nitaybz/geely-global-ha/releases/latest', false, $ctx);
+        $ghData = $ghJson !== false ? json_decode($ghJson, true) : null;
+        if (is_array($ghData) && !empty($ghData['tag_name'])) {
+            $tag = (string) $ghData['tag_name'];
+            if (!isset($notified['upstream_ref']) || $notified['upstream_ref'] !== $tag) {
+                $msg = sprintf(
+                    __('Upstream reference geely-global-ha released %s. Review release notes for potential vehicle/API improvements.', __FILE__),
+                    $tag
+                );
+                self::sendPrivateNotification(__('Geely Connect - Upstream Reference Update', __FILE__), $msg);
+                $notified['upstream_ref'] = $tag;
+                $updates[] = array('package' => 'geely-global-ha', 'current' => 'tracked', 'latest' => $tag, 'impact' => $msg);
+            }
+        }
+
+        config::save('dep_notified_versions', json_encode($notified), 'geelyconnect');
+        return $updates;
+    }
+
+    /**
+     * Deliver a private notification to Jeedom Message Center and optional user-configured alert command.
+     *
+     * @param string $title
+     * @param string $message
+     * @return void
+     */
+    public static function sendPrivateNotification($title, $message) {
+        message::add('geelyconnect', $title . ': ' . $message);
+        $cmdId = trim((string) config::byKey('notify_cmd', 'geelyconnect', ''));
+        if ($cmdId !== '') {
+            $cmd = cmd::byId(str_replace('#', '', $cmdId));
+            if (is_object($cmd) && $cmd->getType() === 'action') {
+                try {
+                    $cmd->execCmd(array('title' => $title, 'message' => $message));
+                } catch (Exception $e) {
+                    log::add('geelyconnect', 'warning', 'Private notification command failed: ' . $e->getMessage());
+                }
+            }
+        }
+    }
+
+    /**
+     * Automatically provision Info commands first (binary, numeric, string) followed by linked Action commands.
      *
      * @return void
      */
@@ -368,56 +487,58 @@ class geelyconnect extends eqLogic {
         $powertrain = strtoupper((string) $this->getConfiguration('powertrain', 'EV'));
 
         $infoCommands = array(
-            'vin' => array('name' => __('VIN', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 1),
-            'model_info' => array('name' => __('Vehicle Model', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 2),
-            'soc' => array('name' => __('State of Charge', __FILE__), 'subType' => 'numeric', 'unite' => '%', 'visible' => 1, 'order' => 3, 'min' => 0, 'max' => 100),
-            'range' => array('name' => __('Remaining Range', __FILE__), 'subType' => 'numeric', 'unite' => 'km', 'visible' => 1, 'order' => 4, 'min' => 0),
-            'range_full' => array('name' => __('Full Charge Range', __FILE__), 'subType' => 'numeric', 'unite' => 'km', 'visible' => 0, 'order' => 5, 'min' => 0),
-            'charging_status' => array('name' => __('Charging Status', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 6),
-            'charging_power_kw' => array('name' => __('Charging Power', __FILE__), 'subType' => 'numeric', 'unite' => 'kW', 'visible' => 1, 'order' => 7, 'min' => 0),
-            'plug_status' => array('name' => __('Charger Plugged In', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 8),
-            'time_to_full_min' => array('name' => __('Time to Full Charge', __FILE__), 'subType' => 'numeric', 'unite' => 'min', 'visible' => 1, 'order' => 9, 'min' => 0),
-            'scheduled_charge' => array('name' => __('Scheduled Charging', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 10),
-            'lock_status' => array('name' => __('Lock Status', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 11),
-            'climate_status' => array('name' => __('Climate Status', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 12),
-            'target_temp' => array('name' => __('Target Temperature', __FILE__), 'subType' => 'numeric', 'unite' => '°C', 'visible' => 1, 'order' => 13, 'min' => 16, 'max' => 30),
-            'defrost_status' => array('name' => __('Defrost Status', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 14),
-            'g_clean_status' => array('name' => __('G-Clean Status', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 15),
-            'interior_temp' => array('name' => __('Interior Temperature', __FILE__), 'subType' => 'numeric', 'unite' => '°C', 'visible' => 1, 'order' => 16),
-            'exterior_temp' => array('name' => __('Exterior Temperature', __FILE__), 'subType' => 'numeric', 'unite' => '°C', 'visible' => 1, 'order' => 17),
-            'battery_12v' => array('name' => __('12V Battery Voltage', __FILE__), 'subType' => 'numeric', 'unite' => 'V', 'visible' => 1, 'order' => 18),
-            'tpms_fl' => array('name' => __('Tire Pressure FL', __FILE__), 'subType' => 'numeric', 'unite' => 'bar', 'visible' => 1, 'order' => 19),
-            'tpms_fr' => array('name' => __('Tire Pressure FR', __FILE__), 'subType' => 'numeric', 'unite' => 'bar', 'visible' => 1, 'order' => 20),
-            'tpms_rl' => array('name' => __('Tire Pressure RL', __FILE__), 'subType' => 'numeric', 'unite' => 'bar', 'visible' => 1, 'order' => 21),
-            'tpms_rr' => array('name' => __('Tire Pressure RR', __FILE__), 'subType' => 'numeric', 'unite' => 'bar', 'visible' => 1, 'order' => 22),
-            'door_fl' => array('name' => __('Door Front Left', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 23),
-            'door_fr' => array('name' => __('Door Front Right', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 24),
-            'door_rl' => array('name' => __('Door Rear Left', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 25),
-            'door_rr' => array('name' => __('Door Rear Right', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 26),
-            'trunk_open' => array('name' => __('Trunk Open', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 27),
-            'hood_open' => array('name' => __('Hood Open', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 28),
-            'sunroof_open' => array('name' => __('Sunroof Open', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 29),
-            'windows_open' => array('name' => __('Windows Open', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 30),
-            'driver_seatbelt' => array('name' => __('Driver Seatbelt', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 31),
-            'service_days' => array('name' => __('Service Due (Days)', __FILE__), 'subType' => 'numeric', 'unite' => 'd', 'visible' => 0, 'order' => 32),
-            'service_km' => array('name' => __('Service Due (km)', __FILE__), 'subType' => 'numeric', 'unite' => 'km', 'visible' => 0, 'order' => 33),
-            'location' => array('name' => __('GPS Location', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 34),
-            'odometer' => array('name' => __('Odometer', __FILE__), 'subType' => 'numeric', 'unite' => 'km', 'visible' => 1, 'order' => 35, 'min' => 0),
-            'last_update' => array('name' => __('Last Sync', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 36),
-            // Sensor-based alerts and Jeedom Alarm / Child & Pet Guard states
-            'alarm_armed' => array('name' => __('Vehicle Alarm Armed', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 37),
-            'alarm_triggered' => array('name' => __('Vehicle Alarm Triggered', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 38),
-            'child_pet_guard' => array('name' => __('Child & Pet Cabin Guard', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 39),
-            'cabin_overheat_alert' => array('name' => __('Cabin Overheat / Cold Alert', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 40),
-            'tpms_alert' => array('name' => __('Low Tire Pressure Alert', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 41),
-            'open_while_locked_alert' => array('name' => __('Open While Locked Alert', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 42),
-            'low_12v_alert' => array('name' => __('Low 12V Battery Alert', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 43),
-            'alert_message' => array('name' => __('Active Alerts Summary', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 44)
+            // Binary Info commands
+            'lock_status' => array('name' => __('Lock Status', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 1),
+            'climate_status' => array('name' => __('Climate Status', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 2),
+            'plug_status' => array('name' => __('Charger Plugged In', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 3),
+            'defrost_status' => array('name' => __('Defrost Status', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 4),
+            'g_clean_status' => array('name' => __('G-Clean Status', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 5),
+            'scheduled_charge' => array('name' => __('Scheduled Charging', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 6),
+            'door_fl' => array('name' => __('Door Front Left', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 7),
+            'door_fr' => array('name' => __('Door Front Right', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 8),
+            'door_rl' => array('name' => __('Door Rear Left', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 9),
+            'door_rr' => array('name' => __('Door Rear Right', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 10),
+            'trunk_open' => array('name' => __('Trunk Open', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 11),
+            'hood_open' => array('name' => __('Hood Open', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 12),
+            'sunroof_open' => array('name' => __('Sunroof Open', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 13),
+            'windows_open' => array('name' => __('Windows Open', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 14),
+            'driver_seatbelt' => array('name' => __('Driver Seatbelt', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 0, 'order' => 15),
+            'alarm_armed' => array('name' => __('Vehicle Alarm Armed', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 16),
+            'alarm_triggered' => array('name' => __('Vehicle Alarm Triggered', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 17),
+            'child_pet_guard' => array('name' => __('Child & Pet Cabin Guard', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 18),
+            'cabin_overheat_alert' => array('name' => __('Cabin Overheat / Cold Alert', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 19),
+            'tpms_alert' => array('name' => __('Low Tire Pressure Alert', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 20),
+            'open_while_locked_alert' => array('name' => __('Open While Locked Alert', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 21),
+            'low_12v_alert' => array('name' => __('Low 12V Battery Alert', __FILE__), 'subType' => 'binary', 'unite' => '', 'visible' => 1, 'order' => 22),
+            // Numeric Info commands
+            'soc' => array('name' => __('State of Charge', __FILE__), 'subType' => 'numeric', 'unite' => '%', 'visible' => 1, 'order' => 23, 'min' => 0, 'max' => 100),
+            'range' => array('name' => __('Remaining Range', __FILE__), 'subType' => 'numeric', 'unite' => 'km', 'visible' => 1, 'order' => 24, 'min' => 0),
+            'range_full' => array('name' => __('Full Charge Range', __FILE__), 'subType' => 'numeric', 'unite' => 'km', 'visible' => 0, 'order' => 25, 'min' => 0),
+            'charging_power_kw' => array('name' => __('Charging Power', __FILE__), 'subType' => 'numeric', 'unite' => 'kW', 'visible' => 1, 'order' => 26, 'min' => 0),
+            'time_to_full_min' => array('name' => __('Time to Full Charge', __FILE__), 'subType' => 'numeric', 'unite' => 'min', 'visible' => 1, 'order' => 27, 'min' => 0),
+            'target_temp' => array('name' => __('Target Temperature', __FILE__), 'subType' => 'numeric', 'unite' => '°C', 'visible' => 1, 'order' => 28, 'min' => 16, 'max' => 30),
+            'interior_temp' => array('name' => __('Interior Temperature', __FILE__), 'subType' => 'numeric', 'unite' => '°C', 'visible' => 1, 'order' => 29),
+            'exterior_temp' => array('name' => __('Exterior Temperature', __FILE__), 'subType' => 'numeric', 'unite' => '°C', 'visible' => 1, 'order' => 30),
+            'battery_12v' => array('name' => __('12V Battery Voltage', __FILE__), 'subType' => 'numeric', 'unite' => 'V', 'visible' => 1, 'order' => 31),
+            'tpms_fl' => array('name' => __('Tire Pressure FL', __FILE__), 'subType' => 'numeric', 'unite' => 'bar', 'visible' => 1, 'order' => 32),
+            'tpms_fr' => array('name' => __('Tire Pressure FR', __FILE__), 'subType' => 'numeric', 'unite' => 'bar', 'visible' => 1, 'order' => 33),
+            'tpms_rl' => array('name' => __('Tire Pressure RL', __FILE__), 'subType' => 'numeric', 'unite' => 'bar', 'visible' => 1, 'order' => 34),
+            'tpms_rr' => array('name' => __('Tire Pressure RR', __FILE__), 'subType' => 'numeric', 'unite' => 'bar', 'visible' => 1, 'order' => 35),
+            'odometer' => array('name' => __('Odometer', __FILE__), 'subType' => 'numeric', 'unite' => 'km', 'visible' => 1, 'order' => 36, 'min' => 0),
+            'service_days' => array('name' => __('Service Due (Days)', __FILE__), 'subType' => 'numeric', 'unite' => 'd', 'visible' => 0, 'order' => 37),
+            'service_km' => array('name' => __('Service Due (km)', __FILE__), 'subType' => 'numeric', 'unite' => 'km', 'visible' => 0, 'order' => 38),
+            // String Info commands
+            'vin' => array('name' => __('VIN', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 39),
+            'model_info' => array('name' => __('Vehicle Model', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 40),
+            'charging_status' => array('name' => __('Charging Status', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 41),
+            'location' => array('name' => __('GPS Location', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 42),
+            'alert_message' => array('name' => __('Active Alerts Summary', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 43),
+            'last_update' => array('name' => __('Last Sync', __FILE__), 'subType' => 'string', 'unite' => '', 'visible' => 1, 'order' => 44)
         );
 
         if (in_array($powertrain, array('PHEV', 'ICE', 'HYBRID'), true)) {
-            $infoCommands['fuel_level'] = array('name' => __('Fuel Level', __FILE__), 'subType' => 'numeric', 'unite' => '%', 'visible' => 1, 'order' => 47, 'min' => 0, 'max' => 100);
-            $infoCommands['fuel_range'] = array('name' => __('Fuel Range', __FILE__), 'subType' => 'numeric', 'unite' => 'km', 'visible' => 1, 'order' => 48, 'min' => 0);
+            $infoCommands['fuel_level'] = array('name' => __('Fuel Level', __FILE__), 'subType' => 'numeric', 'unite' => '%', 'visible' => 1, 'order' => 45, 'min' => 0, 'max' => 100);
+            $infoCommands['fuel_range'] = array('name' => __('Fuel Range', __FILE__), 'subType' => 'numeric', 'unite' => 'km', 'visible' => 1, 'order' => 46, 'min' => 0);
         }
 
         foreach ($infoCommands as $logicalId => $meta) {
@@ -425,31 +546,30 @@ class geelyconnect extends eqLogic {
         }
 
         $actionCommands = array(
-            'refresh' => array('name' => __('Refresh', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 50),
-            'lock' => array('name' => __('Lock Doors', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 51),
-            'unlock' => array('name' => __('Unlock Doors', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 52, 'confirm' => 1),
-            'climate_on' => array('name' => __('Climate On', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 53),
-            'climate_off' => array('name' => __('Climate Off', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 54),
-            'set_temp' => array('name' => __('Set Target Temperature', __FILE__), 'subType' => 'slider', 'visible' => 1, 'order' => 55, 'min' => 16, 'max' => 30),
-            'rapid_cool' => array('name' => __('Rapid Cooling', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 56),
-            'rapid_warm' => array('name' => __('Rapid Warming', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 57),
-            'defrost_on' => array('name' => __('Defrost On', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 58),
-            'defrost_off' => array('name' => __('Defrost Off', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 59),
-            'g_clean_on' => array('name' => __('G-Clean On', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 60),
-            'g_clean_off' => array('name' => __('G-Clean Off', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 61),
-            'seat_heat_driver' => array('name' => __('Driver Seat Heat', __FILE__), 'subType' => 'slider', 'visible' => 0, 'order' => 62, 'min' => 0, 'max' => 3),
-            'seat_vent_driver' => array('name' => __('Driver Seat Vent', __FILE__), 'subType' => 'slider', 'visible' => 0, 'order' => 63, 'min' => 0, 'max' => 3),
-            'find_car' => array('name' => __('Find Car (Lights & Horn)', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 64),
-            'unlock_trunk' => array('name' => __('Unlock Trunk', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 65, 'confirm' => 1),
-            'sunroof_open' => array('name' => __('Open Sunroof', __FILE__), 'subType' => 'other', 'visible' => 0, 'order' => 66),
-            'sunroof_close' => array('name' => __('Close Sunroof', __FILE__), 'subType' => 'other', 'visible' => 0, 'order' => 67),
-            'scheduled_charge_on' => array('name' => __('Scheduled Charge On', __FILE__), 'subType' => 'other', 'visible' => 0, 'order' => 68),
-            'scheduled_charge_off' => array('name' => __('Scheduled Charge Off', __FILE__), 'subType' => 'other', 'visible' => 0, 'order' => 69),
-            // Local Jeedom Security & Guard commands
-            'alarm_arm' => array('name' => __('Arm Vehicle Alarm', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 70),
-            'alarm_disarm' => array('name' => __('Disarm Vehicle Alarm', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 71, 'confirm' => 1),
-            'child_pet_guard_on' => array('name' => __('Enable Child & Pet Guard', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 72),
-            'child_pet_guard_off' => array('name' => __('Disable Child & Pet Guard', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 73)
+            'refresh' => array('name' => __('Refresh', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 100, 'value_cmd' => 'last_update'),
+            'lock' => array('name' => __('Lock Doors', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 101, 'value_cmd' => 'lock_status'),
+            'unlock' => array('name' => __('Unlock Doors', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 102, 'confirm' => 1, 'value_cmd' => 'lock_status'),
+            'climate_on' => array('name' => __('Climate On', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 103, 'value_cmd' => 'climate_status'),
+            'climate_off' => array('name' => __('Climate Off', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 104, 'value_cmd' => 'climate_status'),
+            'set_temp' => array('name' => __('Set Target Temperature', __FILE__), 'subType' => 'slider', 'visible' => 1, 'order' => 105, 'min' => 16, 'max' => 30, 'value_cmd' => 'target_temp'),
+            'rapid_cool' => array('name' => __('Rapid Cooling', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 106, 'value_cmd' => 'climate_status'),
+            'rapid_warm' => array('name' => __('Rapid Warming', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 107, 'value_cmd' => 'climate_status'),
+            'defrost_on' => array('name' => __('Defrost On', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 108, 'value_cmd' => 'defrost_status'),
+            'defrost_off' => array('name' => __('Defrost Off', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 109, 'value_cmd' => 'defrost_status'),
+            'g_clean_on' => array('name' => __('G-Clean On', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 110, 'value_cmd' => 'g_clean_status'),
+            'g_clean_off' => array('name' => __('G-Clean Off', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 111, 'value_cmd' => 'g_clean_status'),
+            'seat_heat_driver' => array('name' => __('Driver Seat Heat', __FILE__), 'subType' => 'slider', 'visible' => 0, 'order' => 112, 'min' => 0, 'max' => 3),
+            'seat_vent_driver' => array('name' => __('Driver Seat Vent', __FILE__), 'subType' => 'slider', 'visible' => 0, 'order' => 113, 'min' => 0, 'max' => 3),
+            'find_car' => array('name' => __('Find Car (Lights & Horn)', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 114),
+            'unlock_trunk' => array('name' => __('Unlock Trunk', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 115, 'confirm' => 1, 'value_cmd' => 'trunk_open'),
+            'sunroof_open' => array('name' => __('Open Sunroof', __FILE__), 'subType' => 'other', 'visible' => 0, 'order' => 116, 'value_cmd' => 'sunroof_open'),
+            'sunroof_close' => array('name' => __('Close Sunroof', __FILE__), 'subType' => 'other', 'visible' => 0, 'order' => 117, 'value_cmd' => 'sunroof_open'),
+            'scheduled_charge_on' => array('name' => __('Scheduled Charge On', __FILE__), 'subType' => 'other', 'visible' => 0, 'order' => 118, 'value_cmd' => 'scheduled_charge'),
+            'scheduled_charge_off' => array('name' => __('Scheduled Charge Off', __FILE__), 'subType' => 'other', 'visible' => 0, 'order' => 119, 'value_cmd' => 'scheduled_charge'),
+            'alarm_arm' => array('name' => __('Arm Vehicle Alarm', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 120, 'value_cmd' => 'alarm_armed'),
+            'alarm_disarm' => array('name' => __('Disarm Vehicle Alarm', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 121, 'confirm' => 1, 'value_cmd' => 'alarm_armed'),
+            'child_pet_guard_on' => array('name' => __('Enable Child & Pet Guard', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 122, 'value_cmd' => 'child_pet_guard'),
+            'child_pet_guard_off' => array('name' => __('Disable Child & Pet Guard', __FILE__), 'subType' => 'other', 'visible' => 1, 'order' => 123, 'value_cmd' => 'child_pet_guard')
         );
 
         foreach ($actionCommands as $logicalId => $meta) {
@@ -460,7 +580,7 @@ class geelyconnect extends eqLogic {
     }
 
     /**
-     * Create a command on this eqLogic if it does not yet exist.
+     * Create or update order/linked Info state on a command.
      *
      * @param string $logicalId
      * @param string $type
@@ -469,7 +589,8 @@ class geelyconnect extends eqLogic {
      */
     private function ensureCommand($logicalId, $type, array $meta) {
         $cmd = $this->getCmd($type, $logicalId);
-        if (!is_object($cmd)) {
+        $isNew = !is_object($cmd);
+        if ($isNew) {
             $cmd = new geelyconnectCmd();
             $cmd->setLogicalId($logicalId);
             $cmd->setEqLogic_id($this->getId());
@@ -477,7 +598,6 @@ class geelyconnect extends eqLogic {
             $cmd->setType($type);
             $cmd->setSubType($meta['subType']);
             $cmd->setIsVisible($meta['visible']);
-            $cmd->setOrder($meta['order']);
             if (isset($meta['unite']) && $meta['unite'] !== '') {
                 $cmd->setUnite($meta['unite']);
             }
@@ -490,8 +610,15 @@ class geelyconnect extends eqLogic {
             if (!empty($meta['confirm'])) {
                 $cmd->setConfiguration('actionConfirm', 1);
             }
-            $cmd->save();
         }
+        $cmd->setOrder($meta['order']);
+        if ($type === 'action' && !empty($meta['value_cmd'])) {
+            $infoCmd = $this->getCmd('info', $meta['value_cmd']);
+            if (is_object($infoCmd) && (string) $cmd->getValue() === '') {
+                $cmd->setValue($infoCmd->getId());
+            }
+        }
+        $cmd->save();
     }
 
     /**
