@@ -27,6 +27,12 @@
         }
         h2 { font-size: 19px; margin-bottom: 8px; color: #63b3ed; }
         p { font-size: 13px; color: #cbd5e0; margin-bottom: 16px; line-height: 1.5; }
+        #cc {
+            min-height: 54px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
         .sp {
             border: 3px solid #4a5568;
             border-top: 3px solid #63b3ed;
@@ -73,7 +79,7 @@
 <body>
     <div class="card">
         <h2>Geely Connect — Human Verification</h2>
-        <p>Solve the official Geely GeeTest puzzle below. If opened from Jeedom, the verification token will be sent back automatically.</p>
+        <p>Solve the official Geely puzzle below. If opened from Jeedom, the verification token is returned automatically.</p>
         <div id="cc"><div class="sp"></div></div>
         <button id="bt_retry" class="btn btn-blue" style="display:none;">Show Verification Puzzle</button>
         <div id="sm" class="st"></div>
@@ -83,7 +89,6 @@
         </div>
     </div>
 
-    <script src="https://static.geetest.com/v4/gt4.js"></script>
     <script>
     (function () {
         var params = new URLSearchParams(window.location.search);
@@ -110,8 +115,16 @@
         function formatGeetestErr(err) {
             if (!err) return 'unknown';
             var code = err.code || err.error_code || '';
-            var msg = err.msg || (err.desc && err.desc.detail) || '';
+            var msg = err.msg || (err.desc && (err.desc.detail || err.desc.endetail)) || '';
             return (code ? '[' + code + '] ' : '') + (msg || 'verification failed');
+        }
+
+        function showPuzzle(obj) {
+            if (obj && typeof obj.showCaptcha === 'function') {
+                obj.showCaptcha();
+            } else if (obj && typeof obj.showBox === 'function') {
+                obj.showBox();
+            }
         }
 
         function copyToken() {
@@ -138,67 +151,82 @@
         }
         btCopy.addEventListener('click', copyToken);
 
-        if (typeof initGeetest4 !== 'function') {
-            showError('Could not load https://static.geetest.com/v4/gt4.js. Check your internet connection or ad blocker.');
-            return;
-        }
-
         var loadTimer = setTimeout(function () {
             if (!ready) {
                 showError('Timed out connecting to ' + apiServer + '. Check your network/firewall or press F12 Console for details.');
             }
         }, 15000);
 
-        initGeetest4({
-            captchaId: captchaId,
-            apiServers: [apiServer],
-            product: 'bind',
-            language: 'en',
-            protocol: 'https://',
-            https: true,
-            onError: function (e) {
+        function startWidget() {
+            if (typeof window.initGeetest !== 'function') {
                 clearTimeout(loadTimer);
-                showError('GeeTest init error: ' + formatGeetestErr(e));
+                showError('Loaded gt4.js from ' + apiServer + ', but initGeetest() is missing.');
+                return;
             }
-        }, function (captchaObj) {
-            btRetry.addEventListener('click', function () {
-                captchaObj.showCaptcha();
-            });
-            captchaObj.onReady(function () {
-                ready = true;
-                clearTimeout(loadTimer);
-                cc.innerHTML = '';
-                btRetry.style.display = 'inline-block';
-                captchaObj.showCaptcha();
-            });
-            captchaObj.onSuccess(function () {
-                var v = captchaObj.getValidate() || {};
-                v.captcha_id = captchaId;
-                tok.value = JSON.stringify(v);
-                btRetry.style.display = 'none';
-
-                if (window.opener && !window.opener.closed) {
-                    try {
-                        window.opener.postMessage({type: 'geelyconnect_captcha_result', data: v}, '*');
-                        sm.className = 'st ok';
-                        sm.textContent = 'Verification complete! Sending OTP to Jeedom...';
-                        setTimeout(function () { window.close(); }, 1200);
-                        return;
-                    } catch (e) {}
+            window.initGeetest({
+                captchaId: captchaId,
+                apiServers: [apiServer],
+                staticServers: [apiServer],
+                clientType: 'web',
+                protocol: 'https://',
+                language: 'en',
+                onError: function (e) {
+                    clearTimeout(loadTimer);
+                    showError('GeeTest init error: ' + formatGeetestErr(e));
                 }
-                rb.style.display = 'block';
-                sm.className = 'st ok';
-                sm.textContent = 'Verification solved! Click Copy Verification Token below and paste it into Jeedom.';
+            }, function (captchaObj) {
+                if (typeof captchaObj.appendTo === 'function') {
+                    cc.innerHTML = '';
+                    captchaObj.appendTo('#cc');
+                }
+                btRetry.addEventListener('click', function () {
+                    showPuzzle(captchaObj);
+                });
+                captchaObj.onReady(function () {
+                    ready = true;
+                    clearTimeout(loadTimer);
+                    btRetry.style.display = 'inline-block';
+                    showPuzzle(captchaObj);
+                });
+                captchaObj.onSuccess(function (res) {
+                    var v = (typeof captchaObj.getValidate === 'function' ? captchaObj.getValidate() : null) || res || {};
+                    v.captcha_id = captchaId;
+                    tok.value = JSON.stringify(v);
+                    btRetry.style.display = 'none';
+
+                    if (window.opener && !window.opener.closed) {
+                        try {
+                            window.opener.postMessage({type: 'geelyconnect_captcha_result', data: v}, '*');
+                            sm.className = 'st ok';
+                            sm.textContent = 'Verification complete! Sending OTP to Jeedom...';
+                            setTimeout(function () { window.close(); }, 1200);
+                            return;
+                        } catch (e) {}
+                    }
+                    rb.style.display = 'block';
+                    sm.className = 'st ok';
+                    sm.textContent = 'Verification solved! Click Copy Verification Token below and paste it into Jeedom.';
+                });
+                captchaObj.onError(function (e) {
+                    clearTimeout(loadTimer);
+                    showError('GeeTest error: ' + formatGeetestErr(e));
+                });
+                captchaObj.onClose(function () {
+                    sm.className = 'st';
+                    sm.textContent = 'Puzzle closed. Click Show Verification Puzzle to try again.';
+                });
             });
-            captchaObj.onError(function (e) {
-                clearTimeout(loadTimer);
-                showError('GeeTest error: ' + formatGeetestErr(e));
-            });
-            captchaObj.onClose(function () {
-                sm.className = 'st';
-                sm.textContent = 'Puzzle closed. Click Show Verification Puzzle to try again.';
-            });
-        });
+        }
+
+        var sdk = document.createElement('script');
+        sdk.src = 'https://' + apiServer + '/www/gt4.js';
+        sdk.async = true;
+        sdk.onload = startWidget;
+        sdk.onerror = function () {
+            clearTimeout(loadTimer);
+            showError('Could not load https://' + apiServer + '/www/gt4.js. Check your internet connection or ad blocker.');
+        };
+        document.head.appendChild(sdk);
     })();
     </script>
 </body>

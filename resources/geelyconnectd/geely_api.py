@@ -52,11 +52,20 @@ class _TlsAdapter(HTTPAdapter):
         super().__init__(**kwargs)
 
     def init_poolmanager(self, *args, **kwargs):
-        ctx = ssl.create_default_context(cafile=self.ca_bundle_path or None)
+        try:
+            import certifi
+            base_ca = certifi.where()
+        except ImportError:
+            base_ca = None
+        ctx = ssl.create_default_context(cafile=base_ca)
         ctx.verify_mode = ssl.CERT_REQUIRED
         ctx.check_hostname = True
         ctx.options |= getattr(ssl, 'OP_LEGACY_SERVER_CONNECT', 0x4)
         if self.ca_bundle_path:
+            # Add pinned server CA alongside system/certifi CAs so both ECARX
+            # private/partial chains (apis.ecloudeu.com) and public Geely CAs
+            # (access-app-global.geely.com, m-lcmsam-eu.geely.com, api.ecloudeu.com) verify.
+            ctx.load_verify_locations(cafile=self.ca_bundle_path)
             ctx.verify_flags |= getattr(ssl, 'VERIFY_X509_PARTIAL_CHAIN', 0x80000)
         kwargs['ssl_context'] = ctx
         return super().init_poolmanager(*args, **kwargs)
@@ -421,6 +430,8 @@ class GeelyApiClient:
         if not (data.get('success') or data.get('code') == 10000000):
             self._record_auth_failure()
             raise GeelyApiError(f"Geely rejected OTP request: {data.get('message') or data.get('code')}")
+        self._consecutive_failures = 0
+        self._next_retry_at = 0.0
         return {'otp_sent': True}
 
     def verify_otp_and_provision_mtls(self, email, otp_code, country_code='ES'):
