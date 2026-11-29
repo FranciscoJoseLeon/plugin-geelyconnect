@@ -94,10 +94,26 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
             </div>
         </div>
 
-        <legend><i class="fas fa-certificate"></i> {{Geely Global OTP, TLS CA &amp; mTLS Certificate Manager}}</legend>
+        <legend><i class="fas fa-certificate"></i> {{Login Sequence}}</legend>
 
         <div class="form-group">
-            <label class="col-md-4 control-label">{{Certificate &amp; Session Status}}</label>
+            <div class="col-md-offset-4 col-md-6">
+                <div class="alert alert-info" style="margin-bottom:12px;padding:10px 14px;font-size:13px;">
+                    <strong><i class="fas fa-list-ol"></i> {{How to connect your Geely account:}}</strong>
+                    <ol style="margin:6px 0 0 0;padding-left:18px;">
+                        <li>{{Fill in your <b>Email</b>, <b>Region</b> and <b>Country Code</b> above, then click <b>Save</b>.}}</li>
+                        <li>{{Make sure the <b>Daemon</b> is running (green OK). If not, click <b>(Re)Start</b> in the Daemon section and wait for it to turn green.}}</li>
+                        <li>{{Click <b>Fetch &amp; Pin Server CA</b> (only needed once).}}</li>
+                        <li>{{Click <b>Start Login &amp; Send OTP</b> → solve the verification puzzle → an OTP code will be sent to your email.}}</li>
+                        <li>{{Enter the 6-digit code and click <b>Verify OTP</b>. The mTLS certificate will be provisioned automatically.}}</li>
+                        <li>{{Done! The daemon will start polling your vehicle data. No restart needed.}}</li>
+                    </ol>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="col-md-4 control-label">{{Session Status}}</label>
             <div class="col-md-6">
                 <?php if ($hasCaCert) : ?>
                     <span class="label label-success"><i class="fas fa-shield-alt"></i> {{CA Pinned}}</span>
@@ -115,14 +131,14 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                     <span class="label label-default"><i class="fas fa-key"></i> {{No Session}}</span>
                 <?php endif; ?>
                 <?php if ($sessionState === 'invalid') : ?>
-                    <span class="label label-danger"><i class="fas fa-user-slash"></i> {{Session Invalidated - Login Again}}</span>
+                    <span class="label label-danger"><i class="fas fa-user-slash"></i> {{Session Invalidated — Repeat steps 4-5 to reconnect}}</span>
                 <?php endif; ?>
             </div>
         </div>
 
         <div class="form-group">
-            <label class="col-md-4 control-label">{{Step 0: Pin Geely Server CA}}
-                <sup><i class="fas fa-question-circle tooltips" title="{{Fetches and pins the Geely cloud server TLS certificate chain into data/certs/ca.crt (0600) so strict TLS verification succeeds.}}"></i></sup>
+            <label class="col-md-4 control-label">{{Step 1: Pin Geely Server CA}}
+                <sup><i class="fas fa-question-circle tooltips" title="{{One-time setup. Downloads the Geely server TLS certificate so the plugin can communicate securely. No daemon restart needed after this.}}"></i></sup>
             </label>
             <div class="col-md-6">
                 <button type="button" class="btn btn-primary" id="bt_geelyconnect_fetch_ca">
@@ -133,8 +149,8 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
         </div>
 
         <div class="form-group">
-            <label class="col-md-4 control-label">{{Step 1: Start Login &amp; Send OTP}}
-                <sup><i class="fas fa-question-circle tooltips" title="{{If Geely requires a human verification challenge, it is displayed here and must be solved by you. The plugin never solves challenges automatically.}}"></i></sup>
+            <label class="col-md-4 control-label">{{Step 2: Start Login &amp; Send OTP}}
+                <sup><i class="fas fa-question-circle tooltips" title="{{A verification puzzle will appear. Solve it to prove you are human. The plugin never solves it automatically. After solving, a 6-digit code is sent to your email.}}"></i></sup>
             </label>
             <div class="col-md-6">
                 <button type="button" class="btn btn-info" id="bt_geelyconnect_request_otp">
@@ -145,7 +161,9 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
         </div>
 
         <div class="form-group">
-            <label class="col-md-4 control-label">{{Step 2: Verify OTP &amp; Provision mTLS}}</label>
+            <label class="col-md-4 control-label">{{Step 3: Verify OTP &amp; Connect}}
+                <sup><i class="fas fa-question-circle tooltips" title="{{Enter the 6-digit code you received by email. The plugin will verify it and automatically provision the mTLS certificate. No daemon restart needed.}}"></i></sup>
+            </label>
             <div class="col-md-4">
                 <div class="input-group">
                     <input type="text" id="geelyconnect_otp_input" class="form-control" maxlength="6" placeholder="123456" autocomplete="one-time-code" />
