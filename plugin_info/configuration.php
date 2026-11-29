@@ -371,7 +371,15 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
         });
     });
 
+    var _geelyconnect_captcha_id = null;
+
     function sendOtpRequest(captchaResult) {
+        var result = captchaResult || {};
+        // Always attach the captcha_id so the backend can validate the solved token.
+        if (_geelyconnect_captcha_id && !result.captcha_id) {
+            result.captcha_id = _geelyconnect_captcha_id;
+        }
+        $('#geelyconnect_captcha_box').html('<i class="fas fa-spinner fa-spin"></i> {{Sending OTP request...}}');
         $.ajax({
             type: 'POST',
             url: 'plugins/geelyconnect/core/ajax/geelyconnect.ajax.php',
@@ -379,19 +387,22 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                 action: 'requestOtp',
                 email: $('#geelyconnect_username_input').val(),
                 country_code: $('#geelyconnect_country_input').val(),
-                captcha: JSON.stringify(captchaResult || {})
+                captcha: JSON.stringify(result)
             },
             dataType: 'json',
             error: function (request, status, error) {
+                $('#geelyconnect_captcha_box').empty();
                 handleAjaxError(request, status, error);
             },
             success: function (data) {
+                $('#geelyconnect_captcha_box').empty();
                 if (data.state !== 'ok') {
                     $('#div_alert').showAlert({message: data.result, level: 'danger'});
                     return;
                 }
-                $('#geelyconnect_captcha_box').empty();
-                $('#div_alert').showAlert({message: '{{OTP verification email sent. Enter the 6-digit code below.}}', level: 'success'});
+                _geelyconnect_captcha_id = null;
+                $('#div_alert').showAlert({message: '{{OTP verification email sent! Enter the 6-digit code below and click Verify OTP.}}', level: 'success'});
+                $('#geelyconnect_otp_input').focus();
             }
         });
     }
@@ -402,61 +413,127 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
             sendOtpRequest({});
             return;
         }
-        $box.html('<span class="label label-info">{{Complete the verification challenge below to send your OTP:}}</span><div id="geelyconnect_gt_container" style="margin-top:6px;"></div>');
 
         if (captcha.type === 'geetest_v4' && captcha.captcha_id) {
-            $.getScript('https://static.geetest.com/v4/gt4.js', function () {
-                if (typeof initGeetest4 !== 'function') {
-                    $('#div_alert').showAlert({message: '{{Failed to load GeeTest v4 widget.}}', level: 'danger'});
-                    return;
-                }
-                initGeetest4({captchaId: captcha.captcha_id, product: 'bind'}, function (captchaObj) {
-                    captchaObj.onReady(function () {
-                        captchaObj.showCaptcha();
-                    }).onSuccess(function () {
-                        sendOtpRequest(captchaObj.getValidate());
+            _geelyconnect_captcha_id = captcha.captcha_id;
+            $box.html(
+                '<div class="alert alert-info" style="margin-top:6px;padding:10px;">' +
+                '<i class="fas fa-shield-alt"></i> {{Complete the verification challenge below to continue:}}' +
+                '</div>' +
+                '<div id="geelyconnect_gt_container" style="margin-top:6px;min-height:60px;">' +
+                '<i class="fas fa-spinner fa-spin"></i> {{Loading verification widget...}}' +
+                '</div>'
+            );
+            var scriptUrl = 'https://static.geetest.com/v4/gt4.js';
+            $.getScript(scriptUrl)
+                .done(function () {
+                    if (typeof initGeetest4 !== 'function') {
+                        $('#geelyconnect_gt_container').html(
+                            '<span class="label label-danger">{{GeeTest v4 library loaded but initGeetest4 not found.}}</span>'
+                        );
+                        return;
+                    }
+                    initGeetest4({
+                        captchaId: captcha.captcha_id,
+                        product: 'bind',
+                        language: 'en'
+                    }, function (captchaObj) {
+                        captchaObj.onReady(function () {
+                            $('#geelyconnect_gt_container').empty();
+                            captchaObj.showCaptcha();
+                        }).onSuccess(function () {
+                            var validate = captchaObj.getValidate();
+                            sendOtpRequest(validate);
+                        }).onError(function (err) {
+                            $('#geelyconnect_gt_container').html(
+                                '<span class="label label-danger">{{GeeTest error: }}' +
+                                (err && err.error_code ? err.error_code : 'unknown') +
+                                '</span>'
+                            );
+                        }).onClose(function () {
+                            $('#geelyconnect_gt_container').html(
+                                '<span class="label label-warning">{{Challenge dismissed. Click the button again to retry.}}</span>'
+                            );
+                        });
                     });
+                })
+                .fail(function () {
+                    $('#geelyconnect_gt_container').html(
+                        '<div class="alert alert-danger" style="margin-top:6px;">' +
+                        '<i class="fas fa-exclamation-triangle"></i> ' +
+                        '{{Could not load GeeTest widget from static.geetest.com. ' +
+                        'Check if your Jeedom server can reach external HTTPS hosts, or if a Content Security Policy is blocking it.}}' +
+                        '</div>'
+                    );
                 });
-            });
             return;
         }
 
         if (captcha.type === 'geetest_v3' && captcha.gt && captcha.challenge) {
-            $.getScript('https://static.geetest.com/static/js/gt.js', function () {
-                if (typeof initGeetest !== 'function') {
-                    $('#div_alert').showAlert({message: '{{Failed to load GeeTest v3 widget.}}', level: 'danger'});
-                    return;
-                }
-                initGeetest({
-                    gt: captcha.gt,
-                    challenge: captcha.challenge,
-                    offline: !!captcha.offline,
-                    new_captcha: !!captcha.new_captcha,
-                    product: 'popup'
-                }, function (captchaObj) {
-                    captchaObj.appendTo('#geelyconnect_gt_container');
-                    captchaObj.onSuccess(function () {
-                        sendOtpRequest(captchaObj.getValidate());
+            $box.html(
+                '<div class="alert alert-info" style="margin-top:6px;padding:10px;">' +
+                '<i class="fas fa-shield-alt"></i> {{Complete the verification challenge below to continue:}}' +
+                '</div>' +
+                '<div id="geelyconnect_gt_container" style="margin-top:6px;min-height:60px;">' +
+                '<i class="fas fa-spinner fa-spin"></i> {{Loading verification widget...}}' +
+                '</div>'
+            );
+            $.getScript('https://static.geetest.com/static/js/gt.js')
+                .done(function () {
+                    if (typeof initGeetest !== 'function') {
+                        $('#geelyconnect_gt_container').html(
+                            '<span class="label label-danger">{{GeeTest v3 library loaded but initGeetest not found.}}</span>'
+                        );
+                        return;
+                    }
+                    initGeetest({
+                        gt: captcha.gt,
+                        challenge: captcha.challenge,
+                        offline: !!captcha.offline,
+                        new_captcha: !!captcha.new_captcha,
+                        product: 'popup'
+                    }, function (captchaObj) {
+                        $('#geelyconnect_gt_container').empty();
+                        captchaObj.appendTo('#geelyconnect_gt_container');
+                        captchaObj.onSuccess(function () {
+                            sendOtpRequest(captchaObj.getValidate());
+                        });
                     });
+                })
+                .fail(function () {
+                    $('#geelyconnect_gt_container').html(
+                        '<div class="alert alert-danger" style="margin-top:6px;">' +
+                        '<i class="fas fa-exclamation-triangle"></i> ' +
+                        '{{Could not load GeeTest v3 widget.}}' +
+                        '</div>'
+                    );
                 });
-            });
         }
     }
 
     $('#bt_geelyconnect_request_otp').off('click').on('click', function () {
+        var $btn = $(this);
+        var email = $('#geelyconnect_username_input').val();
+        if (!email || email.indexOf('@') < 1) {
+            $('#div_alert').showAlert({message: '{{Please enter a valid email address first.}}', level: 'warning'});
+            return;
+        }
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> {{Initializing...}}');
         $.ajax({
             type: 'POST',
             url: 'plugins/geelyconnect/core/ajax/geelyconnect.ajax.php',
             data: {
                 action: 'authStart',
-                email: $('#geelyconnect_username_input').val(),
+                email: email,
                 country_code: $('#geelyconnect_country_input').val()
             },
             dataType: 'json',
             error: function (request, status, error) {
+                $btn.prop('disabled', false).html('<i class="fas fa-envelope"></i> {{Start Login & Send 6-Digit OTP}}');
                 handleAjaxError(request, status, error);
             },
             success: function (data) {
+                $btn.prop('disabled', false).html('<i class="fas fa-envelope"></i> {{Start Login & Send 6-Digit OTP}}');
                 if (data.state !== 'ok') {
                     $('#div_alert').showAlert({message: data.result, level: 'danger'});
                     return;
