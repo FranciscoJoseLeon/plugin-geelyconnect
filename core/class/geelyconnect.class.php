@@ -331,6 +331,12 @@ class geelyconnect extends eqLogic {
             throw new Exception($msg);
         }
 
+        // The daemon socket wraps responses as {"status":"ok","result":{...}}.
+        // Unwrap so callers receive the inner payload directly.
+        if (isset($decoded['result']) && is_array($decoded['result'])) {
+            return $decoded['result'];
+        }
+
         return $decoded;
     }
 
