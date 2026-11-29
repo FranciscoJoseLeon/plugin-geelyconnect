@@ -202,7 +202,7 @@ try {
         $allowedKeys = array('lot_number', 'captcha_output', 'pass_token', 'gen_time', 'captcha_id', 'geetest_challenge', 'geetest_validate', 'geetest_seccode');
         if (is_array($captchaRaw)) {
             foreach ($allowedKeys as $key) {
-                if (isset($captchaRaw[$key]) && is_scalar($captchaRaw[$key]) && strlen((string) $captchaRaw[$key]) <= 1024) {
+                if (isset($captchaRaw[$key]) && is_scalar($captchaRaw[$key]) && strlen((string) $captchaRaw[$key]) <= 4096) {
                     $captcha[$key] = (string) $captchaRaw[$key];
                 }
             }

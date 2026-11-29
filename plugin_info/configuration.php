@@ -425,6 +425,138 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
         });
     }
 
+    function buildCaptchaHelperHtml(captchaId) {
+        var safeId = String(captchaId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+        return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
+            '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+            '<title>Geely Connect — Verification Helper</title>' +
+            '<style>' +
+            '*{box-sizing:border-box;margin:0;padding:0}' +
+            'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;' +
+            'background:#1a1d23;color:#e2e8f0;display:flex;align-items:center;justify-content:center;' +
+            'min-height:100vh;padding:20px}' +
+            '.card{background:#2d3748;border-radius:12px;padding:28px 32px;max-width:480px;width:100%;' +
+            'text-align:center;box-shadow:0 4px 24px rgba(0,0,0,.45)}' +
+            'h2{font-size:19px;margin-bottom:8px;color:#63b3ed}' +
+            'p{font-size:13px;color:#cbd5e0;margin-bottom:16px;line-height:1.5}' +
+            '.sp{border:3px solid #4a5568;border-top:3px solid #63b3ed;border-radius:50%;' +
+            'width:32px;height:32px;animation:s .8s linear infinite;margin:12px auto}' +
+            '@keyframes s{to{transform:rotate(360deg)}}' +
+            '.btn{display:inline-block;padding:10px 18px;border:none;border-radius:6px;font-size:14px;' +
+            'font-weight:600;cursor:pointer;margin-top:10px}' +
+            '.btn-blue{background:#3182ce;color:#fff}.btn-blue:hover{background:#2b6cb0}' +
+            '.btn-green{background:#38a169;color:#fff;width:100%}.btn-green:hover{background:#2f855a}' +
+            'textarea{width:100%;height:96px;margin-top:12px;padding:10px;border-radius:6px;' +
+            'border:1px solid #4a5568;background:#1a202c;color:#9ae6b4;font-family:monospace;font-size:11px;resize:none}' +
+            '.st{margin-top:12px;font-size:13px}.ok{color:#68d391}.er{color:#fc8181}' +
+            '#result_box{display:none;margin-top:14px;text-align:left}' +
+            '</style></head><body><div class="card">' +
+            '<h2>Geely Connect — Human Verification</h2>' +
+            '<p>Solve the official GeeTest puzzle below, then copy the verification token back into Jeedom.</p>' +
+            '<div id="cc"><div class="sp"></div></div>' +
+            '<button id="bt_retry" class="btn btn-blue" style="display:none;">Show Verification Puzzle</button>' +
+            '<div id="sm" class="st"></div>' +
+            '<div id="result_box">' +
+            '<textarea id="tok" readonly></textarea>' +
+            '<button id="bt_copy" class="btn btn-green">Copy Verification Token</button>' +
+            '</div></div>' +
+            '<script src="https://static.geetest.com/v4/gt4.js"><\/script>' +
+            '<script>' +
+            '(function(){' +
+            'var cc=document.getElementById("cc"),sm=document.getElementById("sm"),' +
+            'rb=document.getElementById("result_box"),tok=document.getElementById("tok"),' +
+            'btCopy=document.getElementById("bt_copy"),btRetry=document.getElementById("bt_retry");' +
+            'function copyToken(){' +
+            'tok.focus();tok.select();' +
+            'if(navigator.clipboard&&navigator.clipboard.writeText){' +
+            'navigator.clipboard.writeText(tok.value).then(function(){' +
+            'sm.className="st ok";sm.textContent="Token copied! Return to Jeedom, paste it in Step 4, and click Send 6-Digit OTP.";' +
+            '}).catch(function(){try{document.execCommand("copy");sm.className="st ok";sm.textContent="Token copied! Return to Jeedom and paste it in Step 4.";}catch(e){}});' +
+            '}else{try{document.execCommand("copy");sm.className="st ok";sm.textContent="Token copied! Return to Jeedom and paste it in Step 4.";}catch(e){}}' +
+            '}' +
+            'btCopy.addEventListener("click",copyToken);' +
+            'if(typeof initGeetest4!=="function"){' +
+            'cc.innerHTML="";sm.className="st er";' +
+            'sm.textContent="Could not load https://static.geetest.com/v4/gt4.js. Check your internet connection or ad blocker.";return;' +
+            '}' +
+            'initGeetest4({captchaId:"' + safeId + '",product:"bind",language:"en",protocol:"https://",https:true},function(o){' +
+            'btRetry.addEventListener("click",function(){o.showCaptcha();});' +
+            'o.onReady(function(){cc.innerHTML="";btRetry.style.display="inline-block";o.showCaptcha();});' +
+            'o.onSuccess(function(){' +
+            'var v=o.getValidate()||{};v.captcha_id="' + safeId + '";' +
+            'tok.value=JSON.stringify(v);rb.style.display="block";btRetry.style.display="none";' +
+            'sm.className="st ok";sm.textContent="Verification solved! Click Copy Verification Token below and paste it into Jeedom.";' +
+            '});' +
+            'o.onError(function(e){cc.innerHTML="";sm.className="st er";' +
+            'var c=(e&&(e.code||e.error_code))?String(e.code||e.error_code):"unknown";' +
+            'sm.textContent="GeeTest error ("+c+"). Check network/ad blocker and reload this page.";});' +
+            'o.onClose(function(){sm.className="st";sm.textContent="Puzzle closed. Click Show Verification Puzzle to try again.";});' +
+            '});})();' +
+            '<\/script></body></html>';
+    }
+
+    function renderCspFallbackHelper(captchaId) {
+        var $box = $('#geelyconnect_captcha_box').empty();
+        $box.html(
+            '<div class="well" style="margin-top:8px;padding:12px;">' +
+            '<p style="margin-bottom:8px;"><i class="fas fa-shield-alt text-info"></i> ' +
+            '<strong>{{Jeedom\'s security policy (CSP) blocks loading GeeTest directly inside this page.}}</strong><br>' +
+            '{{Complete the human verification in 3 quick steps (no server changes required):}}</p>' +
+            '<ol style="padding-left:18px;margin-bottom:10px;font-size:12px;">' +
+            '<li>{{Click <b>Download Verification Helper</b> below to save <code>geely_captcha.html</code>.}}</li>' +
+            '<li>{{Open the downloaded <code>geely_captcha.html</code> in your browser, solve the puzzle, and click <b>Copy Verification Token</b>.}}</li>' +
+            '<li>{{Paste the token below and click <b>Send 6-Digit OTP</b>.}}</li>' +
+            '</ol>' +
+            '<div style="margin-bottom:10px;">' +
+            '<button type="button" class="btn btn-primary btn-sm" id="bt_geelyconnect_download_captcha">' +
+            '<i class="fas fa-download"></i> {{Download Verification Helper (geely_captcha.html)}}' +
+            '</button>' +
+            '</div>' +
+            '<div class="input-group">' +
+            '<input type="text" id="geelyconnect_captcha_token_input" class="form-control" autocomplete="off" placeholder=\'{"lot_number":"...","captcha_output":"...","pass_token":"...","gen_time":"..."}\' />' +
+            '<span class="input-group-btn">' +
+            '<button type="button" class="btn btn-success" id="bt_geelyconnect_submit_captcha_token">' +
+            '<i class="fas fa-paper-plane"></i> {{Send 6-Digit OTP}}' +
+            '</button>' +
+            '</span>' +
+            '</div>' +
+            '</div>'
+        );
+
+        $('#bt_geelyconnect_download_captcha').off('click').on('click', function () {
+            var html = buildCaptchaHelperHtml(captchaId);
+            var blob = new Blob([html], {type: 'text/html;charset=utf-8'});
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'geely_captcha.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        });
+
+        $('#bt_geelyconnect_submit_captcha_token').off('click').on('click', function () {
+            var raw = $.trim($('#geelyconnect_captcha_token_input').val());
+            if (!raw) {
+                $('#div_alert').showAlert({message: '{{Please paste the verification token from geely_captcha.html first.}}', level: 'warning'});
+                return;
+            }
+            var parsed = null;
+            try {
+                parsed = JSON.parse(raw);
+            } catch (e) {
+                $('#div_alert').showAlert({message: '{{Invalid verification token JSON. Copy the full text from geely_captcha.html.}}', level: 'danger'});
+                return;
+            }
+            if (!parsed || !parsed.lot_number || !parsed.captcha_output || !parsed.pass_token || !parsed.gen_time) {
+                $('#div_alert').showAlert({message: '{{Incomplete verification token. Please solve the puzzle again and copy the full token.}}', level: 'danger'});
+                return;
+            }
+            sendOtpRequest(parsed);
+        });
+    }
+
     function renderInteractiveCaptcha(captcha) {
         var $box = $('#geelyconnect_captcha_box').empty();
         if (!captcha || captcha.type === 'none') {
@@ -435,35 +567,42 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
         if (captcha.type === 'geetest_v4' && captcha.captcha_id) {
             _geelyconnect_captcha_id = captcha.captcha_id;
             $box.html(
-                '<div class="alert alert-info" style="margin-top:6px;padding:10px;">' +
-                '<i class="fas fa-shield-alt"></i> {{A verification window will open. Solve the puzzle, then the OTP will be sent automatically.}}' +
-                '</div>' +
-                '<div id="geelyconnect_gt_container" style="margin-top:6px;min-height:40px;">' +
-                '<i class="fas fa-spinner fa-spin"></i> {{Opening verification window...}}' +
+                '<div id="geelyconnect_gt_container" style="margin-top:6px;">' +
+                '<i class="fas fa-spinner fa-spin"></i> {{Loading GeeTest verification...}}' +
                 '</div>'
             );
-            // Open captcha as a static HTML file served directly by Apache (bypasses Jeedom CSP).
-            var popupUrl = 'plugins/geelyconnect/desktop/php/captcha.html?captcha_id=' + encodeURIComponent(captcha.captcha_id);
-            var captchaPopup = window.open(popupUrl, 'geelyconnect_captcha', 'width=460,height=520,scrollbars=no,resizable=yes');
-            if (!captchaPopup || captchaPopup.closed) {
-                $('#geelyconnect_gt_container').html(
-                    '<div class="alert alert-warning">' +
-                    '<i class="fas fa-window-restore"></i> ' +
-                    '{{Popup blocked! Please allow popups for this site in your browser, then click the button again.}}' +
-                    '</div>'
-                );
-                return;
-            }
-            function _onCaptchaMessage(event) {
-                if (event.data && event.data.type === 'geelyconnect_captcha_result') {
-                    window.removeEventListener('message', _onCaptchaMessage);
-                    $('#geelyconnect_gt_container').html(
-                        '<span style="color:#68d391;"><i class="fas fa-check-circle"></i> {{Verification complete! Sending OTP...}}</span>'
-                    );
-                    sendOtpRequest(event.data.data);
-                }
-            }
-            window.addEventListener('message', _onCaptchaMessage);
+            // Try inline GeeTest first (works if Apache CSP allows *.geetest.com).
+            // If blocked by Jeedom's default CSP, automatically present the downloadable local helper.
+            $.getScript('https://static.geetest.com/v4/gt4.js')
+                .done(function () {
+                    if (typeof initGeetest4 !== 'function') {
+                        renderCspFallbackHelper(captcha.captcha_id);
+                        return;
+                    }
+                    initGeetest4({
+                        captchaId: captcha.captcha_id,
+                        product: 'bind',
+                        language: 'en',
+                        protocol: 'https://',
+                        https: true
+                    }, function (captchaObj) {
+                        captchaObj.onReady(function () {
+                            $('#geelyconnect_gt_container').empty();
+                            captchaObj.showCaptcha();
+                        }).onSuccess(function () {
+                            sendOtpRequest(captchaObj.getValidate());
+                        }).onError(function () {
+                            renderCspFallbackHelper(captcha.captcha_id);
+                        }).onClose(function () {
+                            $('#geelyconnect_gt_container').html(
+                                '<span class="label label-warning">{{Challenge dismissed. Click Start Login again to retry.}}</span>'
+                            );
+                        });
+                    });
+                })
+                .fail(function () {
+                    renderCspFallbackHelper(captcha.captcha_id);
+                });
             return;
         }
 

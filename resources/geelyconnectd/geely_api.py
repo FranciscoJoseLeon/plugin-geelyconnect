@@ -391,10 +391,8 @@ class GeelyApiClient:
 
         login_host = self.endpoints['login_host']
         path = self.endpoints['auth']['get_captcha']
-        captcha_id = str(c.get('captcha_id') or '72e093910935347a885852f80967f6b4')
         body = {
             'captchaType': '2',
-            'captchaId': captcha_id,
             'passToken': str(c['pass_token']),
             'platform': 'ios-login',
             'lotNumber': str(c['lot_number']),
