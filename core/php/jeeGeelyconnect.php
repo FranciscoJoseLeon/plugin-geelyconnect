@@ -86,6 +86,8 @@ foreach ($vehicles as $vehicleData) {
         $matchedEqLogic->setConfiguration('trim', $trim);
         $matchedEqLogic->setConfiguration('powertrain', $powertrain);
         $matchedEqLogic->setConfiguration('useCustomWidget', '1');
+        $matchedEqLogic->setDisplay('width', '380px');
+        $matchedEqLogic->setDisplay('height', '580px');
         $matchedEqLogic->setIsEnable(1);
         $matchedEqLogic->setIsVisible(1);
         $matchedEqLogic->save();

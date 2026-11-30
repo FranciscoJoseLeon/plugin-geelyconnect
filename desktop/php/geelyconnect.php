@@ -63,12 +63,18 @@ $eqLogics = eqLogic::byType($plugin->getId());
                 <?php
                 foreach ($eqLogics as $eqLogic) {
                     $opacity = ($eqLogic->getIsEnable()) ? '' : 'disableCard';
-                    $model = htmlspecialchars((string) $eqLogic->getConfiguration('model', ''), ENT_QUOTES, 'UTF-8');
+                    $rawModel = (string) $eqLogic->getConfiguration('model', '');
+                    $rawSeries = (string) $eqLogic->getConfiguration('series', '');
+                    $rawVisual = (string) $eqLogic->getConfiguration('model_visual', 'auto');
+                    $rawPower = strtoupper((string) $eqLogic->getConfiguration('powertrain', 'EV'));
+                    $model = htmlspecialchars($rawModel, ENT_QUOTES, 'UTF-8');
                     $year = htmlspecialchars((string) $eqLogic->getConfiguration('year', ''), ENT_QUOTES, 'UTF-8');
-                    $powertrain = htmlspecialchars(strtoupper((string) $eqLogic->getConfiguration('powertrain', 'EV')), ENT_QUOTES, 'UTF-8');
+                    $powertrain = htmlspecialchars($rawPower, ENT_QUOTES, 'UTF-8');
                     $subtitle = trim($model . ($year !== '' ? ' ' . $year : '')) . ' [' . $powertrain . ']';
+                    $carImg = geelyconnect::resolveVehicleVisualSrc($rawModel . ' ' . $rawSeries, $rawVisual, $rawPower);
+                    $thumbSrc = $carImg !== '' ? $carImg : $plugin->getPathImgIcon();
                     echo '<div class="eqLogicDisplayCard cursor ' . $opacity . '" data-eqLogic_id="' . $eqLogic->getId() . '">';
-                    echo '<img src="' . $plugin->getPathImgIcon() . '" />';
+                    echo '<img src="' . $thumbSrc . '" style="border-radius:10px;object-fit:cover;width:130px;height:82px;" />';
                     echo '<br>';
                     echo '<span class="name">' . $eqLogic->getHumanName(true, true) . '</span>';
                     if ($model !== '') {
@@ -99,9 +105,19 @@ $eqLogics = eqLogic::byType($plugin->getId());
 
         <div class="tab-content">
             <div role="tabpanel" class="tab-pane active" id="eqlogictab">
+                <div class="row" style="margin-top:8px;">
+                    <div class="col-lg-5 col-md-12" style="margin-bottom:16px;">
+                        <legend><i class="fas fa-mobile-alt"></i> {{My GEELY Vehicle Screen}}</legend>
+                        <div id="geelyconnect_live_widget_host" style="display:flex;justify-content:center;">
+                            <div class="alert alert-info" style="width:100%;max-width:390px;">
+                                <i class="fas fa-car"></i> {{Save or sync your vehicle to display the interactive My GEELY view here.}}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-7 col-md-12">
                 <form class="form-horizontal">
                     <fieldset>
-                        <div class="col-lg-6">
+                        <div class="col-md-12">
                             <legend><i class="fas fa-wrench"></i> {{General}}</legend>
                             <div class="form-group">
                                 <label class="col-sm-4 control-label">{{Vehicle Name}}</label>
@@ -146,7 +162,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
                             </div>
                         </div>
 
-                        <div class="col-lg-6">
+                        <div class="col-md-12" style="margin-top:14px;">
                             <legend><i class="fas fa-car-side"></i> {{Vehicle Identity &amp; Capabilities}}</legend>
                             <div class="form-group">
                                 <label class="col-sm-4 control-label">{{VIN}}
@@ -204,6 +220,8 @@ $eqLogics = eqLogic::byType($plugin->getId());
                         </div>
                     </fieldset>
                 </form>
+                    </div>
+                </div>
             </div>
 
             <div role="tabpanel" class="tab-pane" id="commandtab">

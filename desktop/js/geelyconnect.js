@@ -24,6 +24,45 @@ $('#table_cmd').sortable({
 });
 
 /**
+ * Load the interactive My GEELY widget preview inside the plugin's vehicle screen.
+ *
+ * @param {Object} _eqLogic
+ */
+function printEqLogic(_eqLogic) {
+    var $host = $('#geelyconnect_live_widget_host');
+    if (!$host.length || !_eqLogic || !_eqLogic.id) {
+        return;
+    }
+    $host.html('<div style="padding:20px;color:#94a3b8;"><i class="fas fa-spinner fa-spin"></i> {{Loading My GEELY view...}}</div>');
+    $.ajax({
+        type: 'POST',
+        url: 'plugins/geelyconnect/core/ajax/geelyconnect.ajax.php',
+        data: {
+            action: 'getVehicleWidget',
+            eqLogic_id: _eqLogic.id
+        },
+        dataType: 'json',
+        global: false,
+        success: function (data) {
+            if (data && data.state === 'ok' && data.result && data.result.html) {
+                $host.html(data.result.html);
+                $host.find('.geely-widget-root').css({
+                    width: '100%',
+                    maxWidth: '390px',
+                    height: '570px',
+                    margin: '0 auto'
+                });
+            } else {
+                $host.html('<div class="alert alert-warning" style="width:100%;max-width:390px;">{{Enable the vehicle and save to preview the My GEELY screen.}}</div>');
+            }
+        },
+        error: function () {
+            $host.html('<div class="alert alert-danger" style="width:100%;max-width:390px;">{{Could not load vehicle screen preview.}}</div>');
+        }
+    });
+}
+
+/**
  * Trigger vehicle discovery and telemetry sync via the authenticated AJAX endpoint.
  */
 $('#bt_syncGeelyVehicles').off('click').on('click', function () {

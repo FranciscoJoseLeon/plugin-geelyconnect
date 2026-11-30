@@ -160,9 +160,12 @@ class GeelyConnectDaemon:
                 batch = []
                 for vin in target_vins:
                     status = self.api.get_vehicle_status(vin)
-                    caps = self.api.get_vehicle_capabilities(vin)
-                    if caps.get('powertrain'):
-                        status['powertrain'] = caps['powertrain']
+                    try:
+                        caps = self.api.get_vehicle_capabilities(vin)
+                        if caps.get('powertrain'):
+                            status['powertrain'] = caps['powertrain']
+                    except GeelyApiError as cap_exc:
+                        logging.debug('Vehicle capability lookup skipped for %s: %s', self.api.mask_vin(vin), cap_exc)
                     batch.append(status)
             except SessionInvalidated as exc:
                 self._notify_session_invalid(exc)

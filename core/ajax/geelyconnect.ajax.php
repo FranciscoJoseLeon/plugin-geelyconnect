@@ -320,6 +320,15 @@ try {
         ajax::success($result);
     }
 
+    if ($action === 'getVehicleWidget') {
+        $eqLogicId = (int) init('eqLogic_id');
+        $eqLogic = geelyconnect::byId($eqLogicId);
+        if (!is_object($eqLogic) || $eqLogic->getEqType_name() !== 'geelyconnect') {
+            throw new Exception(__('Equipment not found.', __FILE__));
+        }
+        ajax::success(array('html' => $eqLogic->toHtml('dashboard')));
+    }
+
     if ($action === 'executeWidgetAction') {
         $eqLogicId = (int) init('eqLogic_id');
         $commandName = init('command');
