@@ -649,8 +649,8 @@ class GeelyApiClient:
             vin = str(car.get('vin', '')).upper()
             if vin:
                 self._vehicle_meta[vin] = {
-                    'series': car.get('series') or car.get('modelCode') or 'E245-J1',
-                    'model': car.get('nickname') or car.get('model') or 'Geely',
+                    'series': car.get('series') or car.get('seriesName') or car.get('modelCode') or 'E245-J1',
+                    'model': car.get('modelName') or car.get('seriesName') or car.get('model') or car.get('nickname') or 'Geely',
                     'power_type': car.get('powerType') or 'EV',
                 }
         self._save_session()
@@ -690,6 +690,7 @@ class GeelyApiClient:
         return {
             'vin': vin,
             'model': meta.get('model', 'Geely'),
+            'series': meta.get('series', ''),
             'powertrain': str(meta.get('power_type') or 'EV').upper(),
             'soc': ev.get('chargeLevel', 0),
             'range': ev.get('distanceToEmptyOnBatteryOnly', 0),

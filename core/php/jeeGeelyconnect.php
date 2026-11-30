@@ -62,6 +62,7 @@ foreach ($vehicles as $vehicleData) {
     }
 
     $modelName = isset($vehicleData['model']) ? preg_replace('/[^A-Za-z0-9 _.-]/', '', trim((string) $vehicleData['model'])) : 'Geely Vehicle';
+    $series = isset($vehicleData['series']) ? preg_replace('/[^A-Za-z0-9 _.-]/', '', trim((string) $vehicleData['series'])) : '';
     $year = isset($vehicleData['year']) ? preg_replace('/[^0-9]/', '', (string) $vehicleData['year']) : '';
     $trim = isset($vehicleData['trim']) ? preg_replace('/[^A-Za-z0-9 _.-]/', '', trim((string) $vehicleData['trim'])) : '';
     $powertrain = isset($vehicleData['powertrain']) ? strtoupper(preg_replace('/[^A-Za-z]/', '', (string) $vehicleData['powertrain'])) : 'EV';
@@ -80,6 +81,7 @@ foreach ($vehicles as $vehicleData) {
         $matchedEqLogic->setName(substr($modelName, 0, 48) . ' (' . substr($vin, -4) . ')');
         $matchedEqLogic->setConfiguration('vin', $vin);
         $matchedEqLogic->setConfiguration('model', $modelName);
+        $matchedEqLogic->setConfiguration('series', $series);
         $matchedEqLogic->setConfiguration('year', $year);
         $matchedEqLogic->setConfiguration('trim', $trim);
         $matchedEqLogic->setConfiguration('powertrain', $powertrain);
@@ -89,7 +91,7 @@ foreach ($vehicles as $vehicleData) {
         $matchedEqLogic->save();
     } else {
         $changed = false;
-        foreach (array('model' => $modelName, 'year' => $year, 'trim' => $trim, 'powertrain' => $powertrain) as $cfgKey => $cfgVal) {
+        foreach (array('model' => $modelName, 'series' => $series, 'year' => $year, 'trim' => $trim, 'powertrain' => $powertrain) as $cfgKey => $cfgVal) {
             if ($cfgVal !== '' && $matchedEqLogic->getConfiguration($cfgKey, '') !== $cfgVal) {
                 $matchedEqLogic->setConfiguration($cfgKey, $cfgVal);
                 $changed = true;

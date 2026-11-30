@@ -829,6 +829,7 @@ class geelyconnect extends eqLogic {
         $odometer = max(0, (int) round((float) $getVal('odometer', 0)));
         $rawVin = (string) $getVal('vin', $this->getConfiguration('vin', '--'));
         $modelName = trim((string) $this->getConfiguration('model', $getVal('model_info', 'Geely Vehicle')));
+        $series = trim((string) $this->getConfiguration('series', ''));
         $year = trim((string) $this->getConfiguration('year', ''));
         $powertrain = strtoupper(trim((string) $this->getConfiguration('powertrain', 'EV')));
         $visualOverride = (string) $this->getConfiguration('model_visual', 'auto');
@@ -889,7 +890,7 @@ class geelyconnect extends eqLogic {
 
         $replace['#vin#'] = htmlspecialchars($rawVin, ENT_QUOTES, 'UTF-8');
         $replace['#vehicle_badge#'] = htmlspecialchars($vehicleBadge, ENT_QUOTES, 'UTF-8');
-        $replace['#vehicle_img_src#'] = self::resolveVehicleVisualSrc($modelName, $visualOverride, $powertrain);
+        $replace['#vehicle_img_src#'] = self::resolveVehicleVisualSrc($modelName . ' ' . $series, $visualOverride, $powertrain);
         $replace['#soc#'] = (string) $soc;
         $replace['#soc_color#'] = $socColor;
         $replace['#soc_dashoffset#'] = (string) $dashOffset;
