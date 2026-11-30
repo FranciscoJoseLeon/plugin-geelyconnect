@@ -751,6 +751,45 @@ class geelyconnect extends eqLogic {
     }
 
     /**
+     * Resolve a vehicle model or manual visual override to a base64 data URI from core/template/images.
+     *
+     * @param string $modelName
+     * @param string $visualOverride
+     * @param string $powertrain
+     * @return string
+     */
+    public static function resolveVehicleVisualSrc($modelName, $visualOverride = 'auto', $powertrain = 'EV') {
+        $key = strtolower(trim((string) $visualOverride));
+        if ($key === '' || $key === 'auto') {
+            $hay = strtolower(trim((string) $modelName));
+            if (preg_match('/starray|atlas|boyue|g636|cityray/', $hay)) {
+                $key = 'starray';
+            } elseif (preg_match('/monjaro|xingyue|kx11/', $hay)) {
+                $key = 'monjaro';
+            } elseif (preg_match('/ex2|\be2\b|geometry|geome|panda|starwish/', $hay)) {
+                $key = 'ex2';
+            } elseif (preg_match('/ex5|\be5\b|galaxy\s*e5|e245/', $hay)) {
+                $key = 'ex5';
+            } else {
+                $key = strtoupper((string) $powertrain) === 'EV' ? 'ex5' : 'starray';
+            }
+        }
+
+        $fileMap = array(
+            'starray' => array('file' => 'starray.webp', 'mime' => 'image/webp'),
+            'ex5' => array('file' => 'ex5.webp', 'mime' => 'image/webp'),
+            'ex2' => array('file' => 'ex2.svg', 'mime' => 'image/svg+xml'),
+            'monjaro' => array('file' => 'monjaro.webp', 'mime' => 'image/webp'),
+        );
+        $entry = isset($fileMap[$key]) ? $fileMap[$key] : $fileMap['ex5'];
+        $imgPath = __DIR__ . '/../template/images/' . $entry['file'];
+        if (!file_exists($imgPath)) {
+            return '';
+        }
+        return 'data:' . $entry['mime'] . ';base64,' . base64_encode((string) file_get_contents($imgPath));
+    }
+
+    /**
      * Render the custom automotive widget for dashboard and mobile views.
      *
      * @param string $_version
@@ -792,6 +831,7 @@ class geelyconnect extends eqLogic {
         $modelName = trim((string) $this->getConfiguration('model', $getVal('model_info', 'Geely Vehicle')));
         $year = trim((string) $this->getConfiguration('year', ''));
         $powertrain = strtoupper(trim((string) $this->getConfiguration('powertrain', 'EV')));
+        $visualOverride = (string) $this->getConfiguration('model_visual', 'auto');
         $vehicleBadge = trim($modelName . ($year !== '' ? ' ' . $year : '')) . ' • ' . $powertrain;
 
         $rawCharging = (string) $getVal('charging_status', 'idle');
@@ -801,6 +841,10 @@ class geelyconnect extends eqLogic {
 
         $isLocked = ((int) $getVal('lock_status', 0)) === 1;
         $isClimateOn = ((int) $getVal('climate_status', 0)) === 1;
+        $isDefrostOn = ((int) $getVal('defrost_status', 0)) === 1;
+        $isGCleanOn = ((int) $getVal('g_clean_status', 0)) === 1;
+        $isSunroofOpen = ((int) $getVal('sunroof_open', 0)) === 1;
+        $isSchedChargeOn = ((int) $getVal('scheduled_charge', 0)) === 1;
         $isCharging = in_array(strtolower(trim($rawCharging)), array('charging', 'fast_charging', 'ac_charging', 'dc_charging', 'active', '1', 'true'), true);
 
         $alarmArmed = ((int) $getVal('alarm_armed', 0)) === 1;
@@ -819,15 +863,33 @@ class geelyconnect extends eqLogic {
         $dashOffset = round($circumference * (1 - ($soc / 100)), 2);
         $safeMapUrl = self::buildSafeMapUrl($rawLocation);
 
+        $openFlags = array(
+            'door_fl' => ((int) $getVal('door_fl', 0)) === 1 ? '1' : '0',
+            'door_fr' => ((int) $getVal('door_fr', 0)) === 1 ? '1' : '0',
+            'door_rl' => ((int) $getVal('door_rl', 0)) === 1 ? '1' : '0',
+            'door_rr' => ((int) $getVal('door_rr', 0)) === 1 ? '1' : '0',
+            'trunk_open' => ((int) $getVal('trunk_open', 0)) === 1 ? '1' : '0',
+            'hood_open' => ((int) $getVal('hood_open', 0)) === 1 ? '1' : '0',
+            'sunroof_open' => $isSunroofOpen ? '1' : '0',
+            'windows_open' => ((int) $getVal('windows_open', 0)) === 1 ? '1' : '0',
+        );
         $openList = array();
-        foreach (array('door_fl' => 'FL', 'door_fr' => 'FR', 'door_rl' => 'RL', 'door_rr' => 'RR', 'trunk_open' => 'Trunk', 'hood_open' => 'Hood', 'windows_open' => 'Win') as $k => $lbl) {
-            if (((int) $getVal($k, 0)) === 1) {
+        $openLabels = array('door_fl' => 'FL', 'door_fr' => 'FR', 'door_rl' => 'RL', 'door_rr' => 'RR', 'trunk_open' => 'Trunk', 'hood_open' => 'Hood', 'sunroof_open' => 'Roof', 'windows_open' => 'Win');
+        foreach ($openLabels as $k => $lbl) {
+            if ($openFlags[$k] === '1') {
                 $openList[] = $lbl;
             }
         }
 
+        $tpmsFl = (float) $getVal('tpms_fl', 2.5);
+        $tpmsFr = (float) $getVal('tpms_fr', 2.5);
+        $tpmsRl = (float) $getVal('tpms_rl', 2.5);
+        $tpmsRr = (float) $getVal('tpms_rr', 2.5);
+        $hasIssue = ($alertSummary !== '' && $alertSummary !== 'OK') || !empty($openList);
+
         $replace['#vin#'] = htmlspecialchars($rawVin, ENT_QUOTES, 'UTF-8');
         $replace['#vehicle_badge#'] = htmlspecialchars($vehicleBadge, ENT_QUOTES, 'UTF-8');
+        $replace['#vehicle_img_src#'] = self::resolveVehicleVisualSrc($modelName, $visualOverride, $powertrain);
         $replace['#soc#'] = (string) $soc;
         $replace['#soc_color#'] = $socColor;
         $replace['#soc_dashoffset#'] = (string) $dashOffset;
@@ -835,20 +897,45 @@ class geelyconnect extends eqLogic {
         $replace['#odometer#'] = number_format($odometer, 0, '.', ' ');
         $replace['#charging_status#'] = htmlspecialchars(ucwords(str_replace('_', ' ', $rawCharging)) . ($isCharging && $chargingKw > 0 ? ' (' . $chargingKw . ' kW)' : ''), ENT_QUOTES, 'UTF-8');
         $replace['#charging_active#'] = $isCharging ? 'is-charging' : '';
+        $replace['#energy_title#'] = ($powertrain === 'ICE') ? __('Fuel & Range', __FILE__) : __('Charging Area', __FILE__);
         $replace['#lock_state_class#'] = $isLocked ? 'is-locked' : 'is-unlocked';
         $replace['#lock_label#'] = $isLocked ? __('Locked', __FILE__) : __('Unlocked', __FILE__);
+        $replace['#lock_next_action#'] = $isLocked ? 'unlock' : 'lock';
+        $replace['#lock_icon_class#'] = $isLocked ? 'fa-lock' : 'fa-unlock-alt';
         $replace['#climate_state_class#'] = $isClimateOn ? 'is-active' : 'is-inactive';
-        $replace['#climate_label#'] = $isClimateOn ? __('Active', __FILE__) : __('Off', __FILE__);
+        $replace['#climate_label#'] = $isClimateOn ? __('A/C On', __FILE__) : __('A/C Off', __FILE__);
         $replace['#climate_next_action#'] = $isClimateOn ? 'climate_off' : 'climate_on';
+        $replace['#defrost_next_action#'] = $isDefrostOn ? 'defrost_off' : 'defrost_on';
+        $replace['#defrost_active_class#'] = $isDefrostOn ? 'is-active' : '';
+        $replace['#g_clean_next_action#'] = $isGCleanOn ? 'g_clean_off' : 'g_clean_on';
+        $replace['#g_clean_active_class#'] = $isGCleanOn ? 'is-active' : '';
+        $replace['#sunroof_next_action#'] = $isSunroofOpen ? 'sunroof_close' : 'sunroof_open';
+        $replace['#sunroof_active_class#'] = $isSunroofOpen ? 'is-active' : '';
+        $replace['#scheduled_charge_next_action#'] = $isSchedChargeOn ? 'scheduled_charge_off' : 'scheduled_charge_on';
+        $replace['#scheduled_charge_active_class#'] = $isSchedChargeOn ? 'is-active' : '';
         $replace['#interior_temp#'] = (string) round((float) $getVal('interior_temp', 22), 1);
         $replace['#exterior_temp#'] = (string) round((float) $getVal('exterior_temp', 18), 1);
         $replace['#target_temp#'] = (string) round((float) $getVal('target_temp', 22), 0);
         $replace['#battery_12v#'] = number_format((float) $getVal('battery_12v', 12.6), 1);
-        $replace['#tpms_fl#'] = number_format((float) $getVal('tpms_fl', 2.5), 1);
-        $replace['#tpms_fr#'] = number_format((float) $getVal('tpms_fr', 2.5), 1);
-        $replace['#tpms_rl#'] = number_format((float) $getVal('tpms_rl', 2.5), 1);
-        $replace['#tpms_rr#'] = number_format((float) $getVal('tpms_rr', 2.5), 1);
+        $replace['#tpms_fl#'] = number_format($tpmsFl, 1);
+        $replace['#tpms_fr#'] = number_format($tpmsFr, 1);
+        $replace['#tpms_rl#'] = number_format($tpmsRl, 1);
+        $replace['#tpms_rr#'] = number_format($tpmsRr, 1);
+        $replace['#tpms_fl_alert#'] = ($tpmsFl > 0 && $tpmsFl < 2.0) ? '1' : '0';
+        $replace['#tpms_fr_alert#'] = ($tpmsFr > 0 && $tpmsFr < 2.0) ? '1' : '0';
+        $replace['#tpms_rl_alert#'] = ($tpmsRl > 0 && $tpmsRl < 2.0) ? '1' : '0';
+        $replace['#tpms_rr_alert#'] = ($tpmsRr > 0 && $tpmsRr < 2.0) ? '1' : '0';
+        $replace['#door_fl_open#'] = $openFlags['door_fl'];
+        $replace['#door_fr_open#'] = $openFlags['door_fr'];
+        $replace['#door_rl_open#'] = $openFlags['door_rl'];
+        $replace['#door_rr_open#'] = $openFlags['door_rr'];
+        $replace['#trunk_open_flag#'] = $openFlags['trunk_open'];
+        $replace['#hood_open_flag#'] = $openFlags['hood_open'];
+        $replace['#sunroof_open_flag#'] = $openFlags['sunroof_open'];
+        $replace['#windows_open_flag#'] = $openFlags['windows_open'];
         $replace['#openings_summary#'] = empty($openList) ? __('All Closed', __FILE__) : htmlspecialchars(implode(', ', $openList), ENT_QUOTES, 'UTF-8');
+        $replace['#status_pill_label#'] = $hasIssue ? htmlspecialchars($alertSummary !== 'OK' ? $alertSummary : implode(', ', $openList), ENT_QUOTES, 'UTF-8') : __('Normal', __FILE__);
+        $replace['#status_pill_class#'] = $hasIssue ? 'is-alert' : 'is-normal';
         $replace['#alarm_next_action#'] = $alarmArmed ? 'alarm_disarm' : 'alarm_arm';
         $replace['#alarm_active_class#'] = $alarmTriggered ? 'is-alarm-triggered' : ($alarmArmed ? 'is-guard-on' : '');
         $replace['#guard_next_action#'] = $guardOn ? 'child_pet_guard_off' : 'child_pet_guard_on';
@@ -857,6 +944,7 @@ class geelyconnect extends eqLogic {
         $replace['#has_alert#'] = ($alertSummary !== '' && $alertSummary !== 'OK') ? '1' : '0';
         $replace['#map_url#'] = htmlspecialchars($safeMapUrl, ENT_QUOTES, 'UTF-8');
         $replace['#has_map#'] = $safeMapUrl !== '' ? '1' : '0';
+        $replace['#location_coords#'] = $rawLocation !== '' ? htmlspecialchars($rawLocation, ENT_QUOTES, 'UTF-8') : __('Unavailable', __FILE__);
         $replace['#last_update#'] = htmlspecialchars($rawLastUpdate, ENT_QUOTES, 'UTF-8');
         $replace['#has_unlock_pin#'] = !empty(config::byKey('unlock_pin', 'geelyconnect', '')) ? '1' : '0';
 
@@ -945,5 +1033,8 @@ class geelyconnectCmd extends cmd {
         }
 
         geelyconnect::sendToDaemon($payload);
+        if ($logicalId === 'set_temp' && isset($_options['slider'])) {
+            $eqLogic->checkAndUpdateCmd('target_temp', (float) $_options['slider']);
+        }
     }
 }

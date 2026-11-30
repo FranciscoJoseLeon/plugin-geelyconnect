@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5d7798"/>
+      <stop offset="52%" stop-color="#a5bcd4"/>
+      <stop offset="53%" stop-color="#9cb2ca"/>
+      <stop offset="100%" stop-color="#7f96b4"/>
+    </linearGradient>
+    <radialGradient id="floorGlow" cx="50%" cy="62%" r="45%">
+      <stop offset="0%" stop-color="#dce7f2" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#7f96b4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#172436" stop-opacity="0.62"/>
+      <stop offset="68%" stop-color="#1e2f46" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#1e2f46" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bodyWhite" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="45%" stop-color="#edf2f7"/>
+      <stop offset="100%" stop-color="#b8c6d8"/>
+    </linearGradient>
+    <linearGradient id="bodySide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7fafc"/>
+      <stop offset="55%" stop-color="#dce5ef"/>
+      <stop offset="100%" stop-color="#a0b0c5"/>
+    </linearGradient>
+    <linearGradient id="hoodLight" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="70%" stop-color="#e3ebf4"/>
+      <stop offset="100%" stop-color="#c3d0e0"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#35465c"/>
+      <stop offset="50%" stop-color="#1b2533"/>
+      <stop offset="100%" stop-color="#101824"/>
+    </linearGradient>
+    <linearGradient id="roofBlack" x1="0" y1="0" x2="1" y2="0.5">
+      <stop offset="0%" stop-color="#2c3748"/>
+      <stop offset="50%" stop-color="#141a24"/>
+      <stop offset="100%" stop-color="#0b1018"/>
+    </linearGradient>
+    <linearGradient id="rimMetal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#eef3f8"/>
+      <stop offset="50%" stop-color="#97a7bc"/>
+      <stop offset="100%" stop-color="#4e5c70"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Studio backdrop -->
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <rect y="185" width="640" height="175" fill="url(#floorGlow)"/>
+
+  <!-- Ambient ground shadow -->
+  <ellipse cx="322" cy="264" rx="196" ry="34" fill="url(#shadow)"/>
+  <ellipse cx="315" cy="259" rx="158" ry="18" fill="#131e2c" fill-opacity="0.38"/>
+
+  <!-- Rear left wheel peek -->
+  <ellipse cx="182" cy="242" rx="18" ry="26" fill="#18202b"/>
+
+  <!-- Main Lower Bumper & Chassis -->
+  <path d="M138 228 Q134 245 162 252 L286 266 L488 232 Q504 226 502 212 L486 206 L146 212 Z" fill="#1f2733"/>
+
+  <!-- Main Body Side & Rear Quarter -->
+  <path d="M276 254 C324 252 442 230 486 216 C504 208 506 184 498 164 C490 144 472 128 450 118 L344 106 L252 126 L248 220 Z" fill="url(#bodySide)"/>
+
+  <!-- Front Bumper & Hood (Compact friendly EV rounded nose) -->
+  <path d="M134 218 C132 194 140 168 164 156 C192 142 258 134 300 140 C318 148 320 176 312 216 C308 242 296 256 276 256 C224 256 154 246 138 232 Z" fill="url(#bodyWhite)"/>
+  <path d="M158 158 C186 142 248 130 296 134 L344 108 L244 114 C202 124 172 138 158 158 Z" fill="url(#hoodLight)"/>
+
+  <!-- Contrasting Black Floating Roof -->
+  <path d="M236 112 C264 96 346 92 418 100 C442 103 458 112 468 124 L436 130 C390 122 316 122 268 134 Z" fill="url(#roofBlack)"/>
+  <!-- Roof shark-fin antenna -->
+  <path d="M418 98 L430 92 L434 100 Z" fill="#141a24"/>
+
+  <!-- Front Windshield -->
+  <path d="M190 146 C206 124 228 114 258 111 L320 128 C294 146 268 156 226 156 Z" fill="url(#glass)"/>
+  <!-- Side Windows (Blacked-out floating greenhouse) -->
+  <path d="M328 129 C366 122 414 121 446 126 L464 138 C432 156 376 164 330 166 Z" fill="url(#glass)"/>
+  <!-- B-pillar & C-pillar -->
+  <path d="M388 123 L396 123 L392 162 L383 163 Z" fill="#121822"/>
+  <path d="M446 126 L466 124 L480 140 L462 142 Z" fill="#121822"/>
+
+  <!-- Body Sculpting & Crease Lines -->
+  <path d="M312 184 Q396 178 482 154" fill="none" stroke="#9aaac0" stroke-width="2" stroke-opacity="0.55"/>
+  <path d="M314 228 L466 204" fill="none" stroke="#8597af" stroke-width="3" stroke-opacity="0.45"/>
+  <!-- Door handles -->
+  <rect x="358" y="182" width="18" height="4" rx="2" fill="#9fb0c5"/>
+  <rect x="424" y="172" width="16" height="4" rx="2" fill="#9fb0c5"/>
+
+  <!-- Black Wheel Arch Cladding & Rocker -->
+  <path d="M270 250 C272 204 334 196 340 248" fill="none" stroke="#1b222c" stroke-width="10" stroke-linecap="round"/>
+  <path d="M444 218 C446 180 492 176 494 212" fill="none" stroke="#1b222c" stroke-width="8" stroke-linecap="round"/>
+  <path d="M338 242 L446 218 L446 227 L338 252 Z" fill="#1b222c"/>
+
+  <!-- Black Side Mirrors -->
+  <ellipse cx="322" cy="158" rx="12" ry="7" fill="#161d27"/>
+  <ellipse cx="176" cy="156" rx="8" ry="5" fill="#161d27"/>
+
+  <!-- Friendly Rounded-Modern Headlights -->
+  <path d="M146 176 C152 165 168 162 178 168 C174 178 160 183 146 180 Z" fill="#dbeafe" stroke="#64748b" stroke-width="1.2"/>
+  <path d="M150 174 Q164 166 174 170" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M236 180 C254 167 282 165 292 175 C276 186 250 188 236 180 Z" fill="#eff6ff" stroke="#64748b" stroke-width="1.2"/>
+  <path d="M244 179 Q266 169 286 174" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+
+  <!-- Sealed Front EV Bumper & Lower Intake -->
+  <path d="M152 214 L234 222 L230 238 L156 230 Z" fill="#171e28"/>
+  <rect x="170" y="206" width="44" height="12" rx="2" fill="#cfd9e6" stroke="#8c9cb2" stroke-width="1"/>
+
+  <!-- Front Wheel (Two-tone Aero) -->
+  <g transform="translate(306,236)">
+    <ellipse cx="0" cy="0" rx="28" ry="34" fill="#141a22"/>
+    <ellipse cx="2" cy="0" rx="19" ry="24" fill="url(#rimMetal)"/>
+    <ellipse cx="2" cy="0" rx="14" ry="18" fill="#1e2734"/>
+    <path d="M2 -20 L7 -4 L2 0 L-5 -14 Z" fill="#e2e8f0"/>
+    <path d="M18 -6 L6 2 L2 0 L14 10 Z" fill="#e2e8f0"/>
+    <path d="M-2 20 L-6 4 L2 0 L6 16 Z" fill="#e2e8f0"/>
+    <path d="M-15 6 L-4 -2 L2 0 L-10 -10 Z" fill="#e2e8f0"/>
+    <circle cx="2" cy="0" r="4" fill="#0f172a" stroke="#cbd5e1" stroke-width="1.2"/>
+  </g>
+
+  <!-- Rear Wheel (Two-tone Aero) -->
+  <g transform="translate(470,206)">
+    <ellipse cx="0" cy="0" rx="20" ry="26" fill="#141a22"/>
+    <ellipse cx="2" cy="0" rx="13" ry="18" fill="url(#rimMetal)"/>
+    <ellipse cx="2" cy="0" rx="9" ry="13" fill="#1e2734"/>
+    <path d="M2 -14 L6 -3 L2 0 L-4 -10 Z" fill="#e2e8f0"/>
+    <path d="M12 -4 L4 2 L2 0 L10 8 Z" fill="#e2e8f0"/>
+    <path d="M-1 14 L-4 3 L2 0 L5 11 Z" fill="#e2e8f0"/>
+    <circle cx="2" cy="0" r="3" fill="#0f172a" stroke="#cbd5e1" stroke-width="1"/>
+  </g>
+</svg>

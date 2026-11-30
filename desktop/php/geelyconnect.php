@@ -182,6 +182,18 @@ $eqLogics = eqLogic::byType($plugin->getId());
                                 </div>
                             </div>
                             <div class="form-group">
+                                <label class="col-sm-4 control-label">{{Vehicle Image Style}}</label>
+                                <div class="col-sm-6">
+                                    <select class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="model_visual">
+                                        <option value="auto">{{Auto-detect from Model}}</option>
+                                        <option value="starray">{{Geely Starray / Starray Max+}}</option>
+                                        <option value="ex5">{{Geely EX5 / E5}}</option>
+                                        <option value="ex2">{{Geely EX2 / E2 / Geometry}}</option>
+                                        <option value="monjaro">{{Geely Monjaro}}</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
                                 <label class="col-sm-4 control-label">{{Custom Automotive Widget}}</label>
                                 <div class="col-sm-6">
                                     <label class="checkbox-inline">

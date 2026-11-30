@@ -6,354 +6,793 @@
      data-translate-category="#translate_category#"
      data-category="#category#"
      data-tags="#tags#"
-     style="width: #width#;height: #height#;min-width:340px;min-height:430px;#style#">
+     style="width: #width#;height: #height#;min-width:340px;min-height:540px;#style#">
 
     <style>
         .geely-widget-root[data-eqLogic_id="#id#"] {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            border-radius: 16px !important;
+            border-radius: 18px !important;
             overflow: hidden;
             background: transparent !important;
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.35);
         }
 
         .geely-widget-root[data-eqLogic_id="#id#"] .geely-card {
             height: 100%;
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
-            padding: 14px 16px;
-            background: linear-gradient(145deg, rgba(15, 23, 42, 0.94), rgba(17, 24, 39, 0.9));
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(56, 189, 248, 0.24);
-            border-radius: 16px;
-            color: #e2e8f0;
+            background: #eef2f7;
+            color: #1e293b;
+            border-radius: 18px;
+            overflow: hidden;
             box-sizing: border-box;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-            padding-bottom: 8px;
+        /* Top My GEELY hero stage matching app gradient + 3D car render */
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-hero-stage {
+            position: relative;
+            background: linear-gradient(180deg, #273c59 0%, #526f94 44%, #95adc8 100%);
+            color: #ffffff;
+            padding: 12px 14px 4px;
+            flex-shrink: 0;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-title-wrap {
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-topbar {
             display: flex;
-            flex-direction: column;
-            min-width: 0;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+            position: relative;
+            z-index: 2;
         }
 
         .geely-widget-root[data-eqLogic_id="#id#"] .geely-title {
-            font-size: 15px;
+            font-size: 16px;
             font-weight: 700;
-            color: #f8fafc;
+            color: #ffffff;
             text-decoration: none;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            display: block;
+            line-height: 1.2;
         }
 
         .geely-widget-root[data-eqLogic_id="#id#"] .geely-model-badge {
             font-size: 11px;
-            font-weight: 600;
-            color: #38bdf8;
+            color: rgba(255, 255, 255, 0.85);
+            font-weight: 500;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-vin {
-            font-size: 10px;
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            color: #94a3b8;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-top-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-map-badge {
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-icon-circle {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(15, 23, 42, 0.25);
+            color: #ffffff;
             display: inline-flex;
             align-items: center;
-            gap: 5px;
-            padding: 4px 10px;
-            border-radius: 999px;
-            font-size: 11px;
-            font-weight: 600;
-            color: #38bdf8;
-            background: rgba(56, 189, 248, 0.12);
-            border: 1px solid rgba(56, 189, 248, 0.28);
+            justify-content: center;
+            cursor: pointer;
+            font-size: 12px;
             text-decoration: none;
-            flex-shrink: 0;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-map-badge[data-has-map="0"] {
-            opacity: 0.45;
-            pointer-events: none;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-icon-circle:hover {
+            background: rgba(255, 255, 255, 0.22);
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-alert-banner {
-            margin-top: 8px;
-            padding: 6px 10px;
-            border-radius: 8px;
-            background: rgba(239, 68, 68, 0.18);
-            border: 1px solid rgba(239, 68, 68, 0.45);
-            color: #fca5a5;
-            font-size: 11px;
-            font-weight: 600;
-            display: none;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-alert-banner[data-has-alert="1"] {
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-range-hero {
             display: flex;
-        }
-
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-hero {
-            display: flex;
-            align-items: center;
+            align-items: baseline;
             justify-content: space-between;
-            gap: 12px;
-            padding: 10px 0;
-        }
-
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-gauge-wrap {
+            margin-top: 4px;
             position: relative;
-            width: 98px;
-            height: 98px;
-            flex-shrink: 0;
+            z-index: 2;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-gauge-svg {
-            width: 98px;
-            height: 98px;
-            transform: rotate(-90deg);
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-range-num {
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            color: #ffffff;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-gauge-bg {
-            fill: none;
-            stroke: rgba(148, 163, 184, 0.16);
-            stroke-width: 8;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-range-unit {
+            font-size: 12px;
+            font-weight: 500;
+            opacity: 0.9;
+            margin-left: 3px;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-gauge-fg {
-            fill: none;
-            stroke: #soc_color#;
-            stroke-width: 8;
-            stroke-linecap: round;
-            stroke-dasharray: 276.46;
-            stroke-dashoffset: #soc_dashoffset#;
-            filter: drop-shadow(0 0 6px #soc_color#);
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-sync-text {
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.8);
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-gauge-center {
-            position: absolute;
-            inset: 0;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-hero-img-wrap {
+            position: relative;
+            margin: 2px -14px 0;
+            height: 128px;
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
-            text-align: center;
+            overflow: hidden;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-soc-value {
-            font-size: 20px;
-            font-weight: 800;
-            color: #f8fafc;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-hero-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center 58%;
+            display: block;
+            mix-blend-mode: normal;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-charging-pill {
-            margin-top: 2px;
-            padding: 1px 6px;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-alert-chip {
+            position: absolute;
+            top: 6px;
+            left: 12px;
+            z-index: 3;
+            display: none;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 9px;
             border-radius: 999px;
-            font-size: 9px;
+            background: rgba(220, 38, 38, 0.88);
+            color: #ffffff;
+            font-size: 10px;
             font-weight: 600;
-            background: rgba(148, 163, 184, 0.14);
-            color: #cbd5e1;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-charging-pill.is-charging {
-            background: rgba(16, 185, 129, 0.22);
-            color: #34d399;
-            border: 1px solid rgba(16, 185, 129, 0.4);
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-alert-chip[data-has-alert="1"] {
+            display: inline-flex;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-telemetry-grid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 6px;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-vin-chip {
+            position: absolute;
+            bottom: 6px;
+            right: 12px;
+            z-index: 3;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.48);
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 9px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        }
+
+        /* Body & Tabs */
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-body {
             flex: 1;
-        }
-
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-stat-tile {
-            background: rgba(30, 41, 59, 0.65);
-            border: 1px solid rgba(148, 163, 184, 0.12);
-            border-radius: 9px;
-            padding: 6px 8px;
             display: flex;
             flex-direction: column;
+            padding: 10px 12px 10px;
+            gap: 8px;
+            overflow-y: auto;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-stat-label {
-            font-size: 9px;
-            text-transform: uppercase;
-            color: #94a3b8;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tab-panel {
+            display: none;
+            flex-direction: column;
+            gap: 8px;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-stat-val {
-            font-size: 12px;
-            font-weight: 700;
-            color: #f1f5f9;
-        }
-
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-stat-tile.is-locked .geely-stat-val { color: #34d399; }
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-stat-tile.is-unlocked .geely-stat-val { color: #fbbf24; }
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-stat-tile.is-active .geely-stat-val { color: #38bdf8; }
-
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-diag-strip {
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tab-panel.is-active {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 10px;
-            margin-bottom: 8px;
-            border-radius: 9px;
-            background: rgba(15, 23, 42, 0.7);
-            border: 1px solid rgba(148, 163, 184, 0.12);
-            font-size: 10px;
-            color: #cbd5e1;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-dock {
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-subcard {
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 10px 12px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+        }
+
+        /* 4-action quick bar like My GEELY home */
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-dock-4 {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
             gap: 6px;
+            padding: 8px 6px;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-btn {
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-icon-btn {
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 3px;
-            padding: 7px 4px;
-            border-radius: 9px;
-            border: 1px solid rgba(148, 163, 184, 0.2);
-            background: rgba(30, 41, 59, 0.8);
-            color: #e2e8f0;
+            gap: 4px;
+            padding: 6px 4px;
+            border: none;
+            border-radius: 10px;
+            background: transparent;
+            color: #334155;
             font-size: 10px;
             font-weight: 600;
             cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-btn:hover {
-            background: rgba(56, 189, 248, 0.16);
-            border-color: rgba(56, 189, 248, 0.45);
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-icon-btn i {
+            font-size: 16px;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-btn.is-guard-on {
-            background: rgba(16, 185, 129, 0.2);
-            border-color: rgba(16, 185, 129, 0.5);
-            color: #34d399;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-icon-btn:hover {
+            background: #f1f5f9;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-btn.is-alarm-triggered {
-            background: rgba(239, 68, 68, 0.3);
-            border-color: rgba(239, 68, 68, 0.7);
-            color: #fca5a5;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-icon-btn.is-locked,
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-icon-btn.is-active {
+            color: #2563eb;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-btn-unlock {
-            border-color: rgba(245, 158, 11, 0.35);
-            color: #fcd34d;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-icon-btn.is-unlocked {
+            color: #d97706;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-footer {
+        /* Location card */
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-loc-card {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-top: 8px;
+            text-decoration: none;
+            color: #1e293b;
+            background: linear-gradient(90deg, #ffffff 48%, rgba(219, 234, 254, 0.85) 100%);
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-loc-card[data-has-map="0"] {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-loc-title {
+            font-size: 12px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-loc-sub {
             font-size: 10px;
+            color: #64748b;
+            margin-top: 2px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-loc-pin {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: #3b82f6;
+            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            flex-shrink: 0;
+        }
+
+        /* Charging / Energy card */
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-card-row-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            font-weight: 600;
+            color: #475569;
+            margin-bottom: 6px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-soc-line {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            margin-bottom: 5px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-big-num {
+            font-size: 20px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-big-unit {
+            font-size: 11px;
+            color: #64748b;
+            margin-left: 2px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-progress-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            overflow: hidden;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-progress-fill {
+            height: 100%;
+            width: #soc#%;
+            background: #soc_color#;
+            border-radius: 999px;
+            transition: width 0.4s ease;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-pill-mini {
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            color: #475569;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-pill-mini.is-charging {
+            background: #dcfce7;
+            color: #15803d;
+        }
+
+        /* Environment preview row */
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-env-preview {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-circle-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            border: none;
+            background: #eef2ff;
+            color: #334155;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-circle-btn.is-active {
+            background: #2563eb;
+            color: #ffffff;
+        }
+
+        /* Tab 2: Estado / TPMS Top-Down (Screenshot 1) */
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-status-badge {
+            align-self: center;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-status-badge.is-normal {
+            background: #eff6ff;
+            color: #2563eb;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-status-badge.is-alert {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-topdown-stage {
+            position: relative;
+            height: 174px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tpms-box {
+            position: absolute;
+            font-size: 13px;
+            font-weight: 700;
+            color: #0f172a;
+            line-height: 1.1;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tpms-box span {
+            display: block;
+            font-size: 10px;
+            font-weight: 500;
             color: #64748b;
         }
 
-        .geely-widget-root[data-eqLogic_id="#id#"] .geely-feedback {
-            color: #38bdf8;
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tpms-box[data-tpms-alert="1"] {
+            color: #dc2626;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tpms-fl { top: 22px; left: 14px; text-align: left; }
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tpms-fr { top: 22px; right: 14px; text-align: right; }
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tpms-rl { bottom: 20px; left: 14px; text-align: left; }
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tpms-rr { bottom: 20px; right: 14px; text-align: right; }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-topdown-svg {
+            height: 162px;
+            width: auto;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-topdown-svg .door-part[data-open="1"] {
+            fill: #ef4444;
+            stroke: #b91c1c;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-kpi-card {
+            background: #ffffff;
+            border-radius: 10px;
+            padding: 8px 10px;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-kpi-lbl {
+            font-size: 10px;
+            color: #64748b;
+            display: block;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-kpi-val {
+            font-size: 15px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        /* Tab 3: Entorno / Climate (Screenshot 2) */
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-temp-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-temp-ctrl {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-temp-step {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #0f172a;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-ac-primary {
+            width: 100%;
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: none;
+            background: #64748b;
+            color: #ffffff;
+            font-size: 13px;
             font-weight: 600;
+            cursor: pointer;
+            margin-bottom: 10px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-ac-primary.is-active {
+            background: #1d4ed8;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-climate-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tile-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 9px 4px;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #334155;
+            font-size: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tile-btn i {
+            font-size: 15px;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tile-btn.is-active,
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tile-btn.is-guard-on {
+            background: #dbeafe;
+            border-color: #3b82f6;
+            color: #1d4ed8;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-tile-btn.is-alarm-triggered {
+            background: #fee2e2;
+            border-color: #ef4444;
+            color: #b91c1c;
+        }
+
+        /* Bottom navigation bar like My GEELY app */
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-bottom-nav {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            background: #ffffff;
+            border-top: 1px solid #e2e8f0;
+            padding: 4px 0;
+            flex-shrink: 0;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-nav-tab {
+            border: none;
+            background: transparent;
+            color: #64748b;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 4px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            cursor: pointer;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-nav-tab.is-active {
+            color: #1d4ed8;
+        }
+
+        .geely-widget-root[data-eqLogic_id="#id#"] .geely-feedback-bar {
+            text-align: center;
+            font-size: 10px;
+            font-weight: 600;
+            color: #2563eb;
+            min-height: 14px;
         }
     </style>
 
     <div class="geely-card">
-        <div class="geely-header">
-            <div class="geely-title-wrap">
-                <a href="#eqLink#" class="geely-title" title="#name_display#">#name_display#</a>
-                <span class="geely-model-badge"><i class="fas fa-car"></i> #vehicle_badge#</span>
-                <span class="geely-vin">#vin#</span>
-            </div>
-            <a href="#map_url#" target="_blank" rel="noopener noreferrer" class="geely-map-badge" data-has-map="#has_map#" title="{{Open vehicle location on map}}">
-                <i class="fas fa-map-marker-alt"></i>
-                <span>{{Locate}}</span>
-            </a>
-        </div>
-
-        <div class="geely-alert-banner" data-has-alert="#has_alert#">
-            <i class="fas fa-exclamation-triangle"></i>
-            <span>#alert_message#</span>
-        </div>
-
-        <div class="geely-hero">
-            <div class="geely-gauge-wrap">
-                <svg class="geely-gauge-svg" viewBox="0 0 104 104">
-                    <circle class="geely-gauge-bg" cx="52" cy="52" r="44"></circle>
-                    <circle class="geely-gauge-fg" cx="52" cy="52" r="44"></circle>
-                </svg>
-                <div class="geely-gauge-center">
-                    <span class="geely-soc-value">#soc#%</span>
-                    <span class="geely-charging-pill #charging_active#">
-                        <i class="fas fa-bolt"></i> #charging_status#
-                    </span>
+        <div class="geely-hero-stage">
+            <div class="geely-topbar">
+                <div>
+                    <a href="#eqLink#" class="geely-title" title="#name_display#">#name_display#</a>
+                    <span class="geely-model-badge">#vehicle_badge#</span>
+                </div>
+                <div class="geely-top-actions">
+                    <button type="button" class="geely-icon-circle" data-geely-action="refresh" title="{{Refresh vehicle status}}">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                    <a href="#eqLink#" class="geely-icon-circle" title="{{Equipment settings}}">
+                        <i class="fas fa-sliders-h"></i>
+                    </a>
                 </div>
             </div>
 
-            <div class="geely-telemetry-grid">
-                <div class="geely-stat-tile">
-                    <span class="geely-stat-label"><i class="fas fa-road"></i> {{Range}}</span>
-                    <span class="geely-stat-val">#range# km</span>
+            <div class="geely-range-hero">
+                <div>
+                    <span class="geely-range-num">#range#</span><span class="geely-range-unit">km</span>
                 </div>
-                <div class="geely-stat-tile">
-                    <span class="geely-stat-label"><i class="fas fa-tachometer-alt"></i> {{Odometer}}</span>
-                    <span class="geely-stat-val">#odometer# km</span>
+                <span class="geely-sync-text">{{Sync}}: #last_update#</span>
+            </div>
+
+            <div class="geely-hero-img-wrap">
+                <div class="geely-alert-chip" data-has-alert="#has_alert#">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <span>#alert_message#</span>
                 </div>
-                <div class="geely-stat-tile #lock_state_class#">
-                    <span class="geely-stat-label"><i class="fas fa-shield-alt"></i> {{Doors}}</span>
-                    <span class="geely-stat-val">#lock_label# (#openings_summary#)</span>
-                </div>
-                <div class="geely-stat-tile #climate_state_class#">
-                    <span class="geely-stat-label"><i class="fas fa-fan"></i> {{Climate}} (#target_temp#°C)</span>
-                    <span class="geely-stat-val">#climate_label# • #interior_temp#°C</span>
-                </div>
+                <img class="geely-hero-img" src="#vehicle_img_src#" alt="#vehicle_badge#" />
+                <span class="geely-vin-chip">#vin#</span>
             </div>
         </div>
 
-        <div class="geely-diag-strip">
-            <span><i class="fas fa-car-battery"></i> 12V: <strong>#battery_12v#V</strong></span>
-            <span><i class="fas fa-thermometer-half"></i> Ext: <strong>#exterior_temp#°C</strong></span>
-            <span><i class="fas fa-dot-circle"></i> TPMS: <strong>#tpms_fl#/#tpms_fr# | #tpms_rl#/#tpms_rr#</strong></span>
+        <div class="geely-body">
+            <!-- TAB 1: My GEELY Home -->
+            <div class="geely-tab-panel is-active" data-geely-panel="home">
+                <div class="geely-subcard geely-dock-4">
+                    <button type="button" class="geely-icon-btn #lock_state_class#" data-geely-action="#lock_next_action#" data-has-pin="#has_unlock_pin#" title="#lock_label#">
+                        <i class="fas #lock_icon_class#"></i>
+                        <span>#lock_label#</span>
+                    </button>
+                    <button type="button" class="geely-icon-btn" data-geely-action="find_car" title="{{Find Car (Lights & Horn)}}">
+                        <i class="fas fa-search-location"></i>
+                        <span>{{Find Car}}</span>
+                    </button>
+                    <button type="button" class="geely-icon-btn" data-geely-action="unlock_trunk" data-has-pin="#has_unlock_pin#" title="{{Unlock Trunk}}">
+                        <i class="fas fa-car-side"></i>
+                        <span>{{Trunk}}</span>
+                    </button>
+                    <button type="button" class="geely-icon-btn #sunroof_active_class#" data-geely-action="#sunroof_next_action#" title="{{Sunroof}}">
+                        <i class="fas fa-sun"></i>
+                        <span>{{Sunroof}}</span>
+                    </button>
+                </div>
+
+                <a href="#map_url#" target="_blank" rel="noopener noreferrer" class="geely-subcard geely-loc-card" data-has-map="#has_map#">
+                    <div>
+                        <div class="geely-loc-title"><i class="fas fa-car"></i> {{Vehicle Location}}</div>
+                        <div class="geely-loc-sub">#location_coords#</div>
+                    </div>
+                    <span class="geely-loc-pin"><i class="fas fa-map-marker-alt"></i></span>
+                </a>
+
+                <div class="geely-subcard">
+                    <div class="geely-card-row-head">
+                        <span>#energy_title#</span>
+                        <span class="geely-pill-mini #charging_active#"><i class="fas fa-bolt"></i> #charging_status#</span>
+                    </div>
+                    <div class="geely-soc-line">
+                        <div><span class="geely-big-num">#soc#</span><span class="geely-big-unit">%</span></div>
+                        <div><span class="geely-big-num">#range#</span><span class="geely-big-unit">km</span></div>
+                    </div>
+                    <div class="geely-progress-track">
+                        <div class="geely-progress-fill"></div>
+                    </div>
+                </div>
+
+                <div class="geely-subcard geely-env-preview">
+                    <div>
+                        <div style="font-size:11px;color:#64748b;font-weight:600;">{{Climate &amp; Cabin}}</div>
+                        <div class="geely-big-num" style="font-size:18px;">#target_temp#<span class="geely-big-unit">°C (Int #interior_temp#°C)</span></div>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <button type="button" class="geely-circle-btn #climate_state_class#" data-geely-action="#climate_next_action#" title="{{Toggle Climate A/C}}">
+                            <i class="fas fa-fan"></i>
+                        </button>
+                        <button type="button" class="geely-circle-btn #g_clean_active_class#" data-geely-action="#g_clean_next_action#" title="{{Toggle G-Clean}}">
+                            <i class="fas fa-leaf"></i>
+                        </button>
+                        <button type="button" class="geely-circle-btn" data-geely-goto="climate" title="{{Open Climate Controls}}">
+                            <i class="fas fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: Vehicle Status / TPMS & Openings (App Screenshot 1) -->
+            <div class="geely-tab-panel" data-geely-panel="status">
+                <div class="geely-status-badge #status_pill_class#">
+                    <i class="fas fa-check-circle"></i> #status_pill_label#
+                </div>
+
+                <div class="geely-subcard geely-topdown-stage">
+                    <div class="geely-tpms-box geely-tpms-fl" data-tpms-alert="#tpms_fl_alert#">#tpms_fl#<span>bar</span></div>
+                    <div class="geely-tpms-box geely-tpms-fr" data-tpms-alert="#tpms_fr_alert#">#tpms_fr#<span>bar</span></div>
+                    <div class="geely-tpms-box geely-tpms-rl" data-tpms-alert="#tpms_rl_alert#">#tpms_rl#<span>bar</span></div>
+                    <div class="geely-tpms-box geely-tpms-rr" data-tpms-alert="#tpms_rr_alert#">#tpms_rr#<span>bar</span></div>
+
+                    <svg class="geely-topdown-svg" viewBox="0 0 140 240" aria-label="Top-down vehicle status">
+                        <!-- Wheels -->
+                        <rect x="14" y="42" width="12" height="32" rx="4" fill="#1e293b"/>
+                        <rect x="114" y="42" width="12" height="32" rx="4" fill="#1e293b"/>
+                        <rect x="14" y="164" width="12" height="32" rx="4" fill="#1e293b"/>
+                        <rect x="114" y="164" width="12" height="32" rx="4" fill="#1e293b"/>
+                        <!-- Mirrors -->
+                        <ellipse cx="16" cy="82" rx="7" ry="4" fill="#64748b"/>
+                        <ellipse cx="124" cy="82" rx="7" ry="4" fill="#64748b"/>
+                        <!-- Body shell -->
+                        <rect x="24" y="16" width="92" height="208" rx="30" fill="#cbd5e1" stroke="#64748b" stroke-width="2"/>
+                        <!-- Hood -->
+                        <path class="door-part" data-open="#hood_open_flag#" d="M34 26 Q70 16 106 26 L102 68 L38 68 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.2"/>
+                        <!-- Windshield + Roof + Sunroof -->
+                        <path d="M36 70 L104 70 L98 95 L42 95 Z" fill="#1e293b"/>
+                        <rect class="door-part" data-open="#sunroof_open_flag#" x="42" y="98" width="56" height="68" rx="8" fill="#334155" stroke="#64748b" stroke-width="1"/>
+                        <!-- Rear glass -->
+                        <path d="M40 170 L100 170 L104 192 L36 192 Z" fill="#1e293b"/>
+                        <!-- Trunk -->
+                        <path class="door-part" data-open="#trunk_open_flag#" d="M36 196 L104 196 Q70 218 36 196 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.2"/>
+                        <!-- 4 Doors -->
+                        <rect class="door-part" data-open="#door_fl_open#" x="20" y="76" width="9" height="46" rx="3" fill="#94a3b8" stroke="#475569" stroke-width="1"/>
+                        <rect class="door-part" data-open="#door_fr_open#" x="111" y="76" width="9" height="46" rx="3" fill="#94a3b8" stroke="#475569" stroke-width="1"/>
+                        <rect class="door-part" data-open="#door_rl_open#" x="20" y="128" width="9" height="46" rx="3" fill="#94a3b8" stroke="#475569" stroke-width="1"/>
+                        <rect class="door-part" data-open="#door_rr_open#" x="111" y="128" width="9" height="46" rx="3" fill="#94a3b8" stroke="#475569" stroke-width="1"/>
+                    </svg>
+                </div>
+
+                <div class="geely-kpi-grid">
+                    <div class="geely-kpi-card">
+                        <span class="geely-kpi-lbl">{{Total Mileage}}</span>
+                        <span class="geely-kpi-val">#odometer# km</span>
+                    </div>
+                    <div class="geely-kpi-card">
+                        <span class="geely-kpi-lbl">{{12V Battery / Open}}</span>
+                        <span class="geely-kpi-val">#battery_12v#V • #openings_summary#</span>
+                    </div>
+                    <div class="geely-kpi-card">
+                        <span class="geely-kpi-lbl">{{Range}}</span>
+                        <span class="geely-kpi-val">#range# km</span>
+                    </div>
+                    <div class="geely-kpi-card">
+                        <span class="geely-kpi-lbl">{{Remaining Level}}</span>
+                        <span class="geely-kpi-val">#soc#%</span>
+                        <div class="geely-progress-track" style="margin-top:4px;"><div class="geely-progress-fill"></div></div>
+                    </div>
+                </div>
+
+                <div class="geely-climate-grid" style="grid-template-columns:repeat(3,1fr);">
+                    <button type="button" class="geely-tile-btn #alarm_active_class#" data-geely-action="#alarm_next_action#">
+                        <i class="fas fa-bell"></i><span>{{Alarm}}</span>
+                    </button>
+                    <button type="button" class="geely-tile-btn #guard_active_class#" data-geely-action="#guard_next_action#">
+                        <i class="fas fa-paw"></i><span>{{Pet/Child}}</span>
+                    </button>
+                    <button type="button" class="geely-tile-btn #scheduled_charge_active_class#" data-geely-action="#scheduled_charge_next_action#">
+                        <i class="fas fa-clock"></i><span>{{Sched. Charge}}</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- TAB 3: Climate / Entorno (App Screenshot 2) -->
+            <div class="geely-tab-panel" data-geely-panel="climate">
+                <div class="geely-subcard">
+                    <div class="geely-temp-row">
+                        <div style="font-size:11px;color:#475569;">
+                            <div>{{Interior}}: <strong>#interior_temp#°C</strong></div>
+                            <div>{{Exterior}}: <strong>#exterior_temp#°C</strong></div>
+                        </div>
+                        <div class="geely-temp-ctrl">
+                            <button type="button" class="geely-temp-step" data-temp-delta="-1">-</button>
+                            <span class="geely-big-num" id="geely_target_temp_#id#" data-temp="#target_temp#">#target_temp#</span><span class="geely-big-unit">°C</span>
+                            <button type="button" class="geely-temp-step" data-temp-delta="1">+</button>
+                        </div>
+                    </div>
+
+                    <button type="button" class="geely-ac-primary #climate_state_class#" data-geely-action="#climate_next_action#">
+                        <i class="fas fa-power-off"></i> #climate_label#
+                    </button>
+
+                    <div class="geely-climate-grid">
+                        <button type="button" class="geely-tile-btn #defrost_active_class#" data-geely-action="#defrost_next_action#">
+                            <i class="fas fa-wind"></i><span>{{Defrost}}</span>
+                        </button>
+                        <button type="button" class="geely-tile-btn" data-geely-action="rapid_warm">
+                            <i class="fas fa-sun"></i><span>{{Rapid Warm}}</span>
+                        </button>
+                        <button type="button" class="geely-tile-btn" data-geely-action="rapid_cool">
+                            <i class="fas fa-snowflake"></i><span>{{Rapid Cool}}</span>
+                        </button>
+                        <button type="button" class="geely-tile-btn #g_clean_active_class#" data-geely-action="#g_clean_next_action#">
+                            <i class="fas fa-leaf"></i><span>{{G-Clean}}</span>
+                        </button>
+                        <button type="button" class="geely-tile-btn" data-geely-action="seat_heat_driver" data-geely-value="2">
+                            <i class="fas fa-chair"></i><span>{{Seat Heat}}</span>
+                        </button>
+                        <button type="button" class="geely-tile-btn" data-geely-action="seat_vent_driver" data-geely-value="2">
+                            <i class="fas fa-fan"></i><span>{{Seat Vent}}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="geely-feedback-bar" id="geely_feedback_#id#"></div>
         </div>
 
-        <div class="geely-dock">
-            <button type="button" class="geely-btn" data-geely-action="lock"><i class="fas fa-lock"></i><span>{{Lock}}</span></button>
-            <button type="button" class="geely-btn geely-btn-unlock" data-geely-action="unlock" data-has-pin="#has_unlock_pin#"><i class="fas fa-unlock-alt"></i><span>{{Unlock}}</span></button>
-            <button type="button" class="geely-btn" data-geely-action="#climate_next_action#"><i class="fas fa-snowflake"></i><span>{{Climate}}</span></button>
-            <button type="button" class="geely-btn" data-geely-action="find_car"><i class="fas fa-bullhorn"></i><span>{{Find Car}}</span></button>
-
-            <button type="button" class="geely-btn #alarm_active_class#" data-geely-action="#alarm_next_action#"><i class="fas fa-bell"></i><span>{{Alarm}}</span></button>
-            <button type="button" class="geely-btn" data-geely-action="defrost_on"><i class="fas fa-wind"></i><span>{{Defrost}}</span></button>
-            <button type="button" class="geely-btn #guard_active_class#" data-geely-action="#guard_next_action#"><i class="fas fa-paw"></i><span>{{Pet/Child}}</span></button>
-            <button type="button" class="geely-btn" data-geely-action="refresh"><i class="fas fa-sync-alt"></i><span>{{Refresh}}</span></button>
-        </div>
-
-        <div class="geely-footer">
-            <span><i class="far fa-clock"></i> {{Sync}}: #last_update#</span>
-            <span class="geely-feedback" id="geely_feedback_#id#"></span>
+        <div class="geely-bottom-nav">
+            <button type="button" class="geely-nav-tab is-active" data-geely-tab="home">
+                <i class="fas fa-home"></i><span>{{Home}}</span>
+            </button>
+            <button type="button" class="geely-nav-tab" data-geely-tab="status">
+                <i class="fas fa-car"></i><span>{{Status}}</span>
+            </button>
+            <button type="button" class="geely-nav-tab" data-geely-tab="climate">
+                <i class="fas fa-snowflake"></i><span>{{Climate}}</span>
+            </button>
         </div>
     </div>
 
@@ -372,42 +811,81 @@
                 }
             }
 
-            function triggerAction(btn, actionName, pin) {
-                btn.classList.add('is-busy');
+            function switchTab(tabName) {
+                root.querySelectorAll('.geely-nav-tab[data-geely-tab]').forEach(function (t) {
+                    t.classList.toggle('is-active', t.getAttribute('data-geely-tab') === tabName);
+                });
+                root.querySelectorAll('.geely-tab-panel[data-geely-panel]').forEach(function (p) {
+                    p.classList.toggle('is-active', p.getAttribute('data-geely-panel') === tabName);
+                });
+            }
+
+            root.querySelectorAll('[data-geely-tab]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    switchTab(btn.getAttribute('data-geely-tab'));
+                });
+            });
+
+            root.querySelectorAll('[data-geely-goto]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    switchTab(btn.getAttribute('data-geely-goto'));
+                });
+            });
+
+            function triggerAction(btn, actionName, pin, value) {
+                if (btn) btn.style.opacity = '0.6';
                 setFeedback('{{Sending...}}');
+                var payload = {
+                    action: 'executeWidgetAction',
+                    eqLogic_id: '#id#',
+                    command: actionName,
+                    pin: pin || ''
+                };
+                if (value !== undefined && value !== null && value !== '') {
+                    payload.value = value;
+                }
                 $.ajax({
                     type: 'POST',
                     url: 'plugins/geelyconnect/core/ajax/geelyconnect.ajax.php',
-                    data: {
-                        action: 'executeWidgetAction',
-                        eqLogic_id: '#id#',
-                        command: actionName,
-                        pin: pin || ''
-                    },
+                    data: payload,
                     dataType: 'json',
-                    complete: function () { btn.classList.remove('is-busy'); },
+                    complete: function () { if (btn) btn.style.opacity = ''; },
                     error: function () { setFeedback('{{Command failed}}'); },
                     success: function (res) {
-                        if (res && res.state === 'ok') setFeedback('{{Sent}}');
+                        if (res && res.state === 'ok') setFeedback('{{Command sent}}');
                         else setFeedback((res && res.result) ? res.result : '{{Error}}');
                     }
                 });
             }
 
-            root.querySelectorAll('.geely-btn[data-geely-action]').forEach(function (btn) {
+            root.querySelectorAll('[data-geely-action]').forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     var actionName = btn.getAttribute('data-geely-action');
-                    if (actionName === 'unlock' || actionName === 'alarm_disarm') {
+                    var val = btn.getAttribute('data-geely-value');
+                    if (actionName === 'unlock' || actionName === 'unlock_trunk' || actionName === 'alarm_disarm') {
                         var hasPin = btn.getAttribute('data-has-pin') === '1';
-                        if (actionName === 'unlock' && hasPin) {
+                        if ((actionName === 'unlock' || actionName === 'unlock_trunk') && hasPin) {
                             var enteredPin = window.prompt('{{Enter your security PIN:}}');
                             if (enteredPin === null || enteredPin.trim() === '') return;
-                            triggerAction(btn, actionName, enteredPin.trim());
+                            triggerAction(btn, actionName, enteredPin.trim(), val);
                             return;
                         }
                         if (!window.confirm('{{Confirm this security action?}}')) return;
                     }
-                    triggerAction(btn, actionName, '');
+                    triggerAction(btn, actionName, '', val);
+                });
+            });
+
+            root.querySelectorAll('.geely-temp-step[data-temp-delta]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var tempEl = document.getElementById('geely_target_temp_#id#');
+                    if (!tempEl) return;
+                    var cur = parseInt(tempEl.getAttribute('data-temp') || '22', 10);
+                    var delta = parseInt(btn.getAttribute('data-temp-delta') || '0', 10);
+                    var next = Math.max(16, Math.min(30, cur + delta));
+                    tempEl.setAttribute('data-temp', String(next));
+                    tempEl.textContent = String(next);
+                    triggerAction(btn, 'set_temp', '', String(next) + '.0');
                 });
             });
         })();
