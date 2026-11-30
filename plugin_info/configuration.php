@@ -30,7 +30,7 @@ $hasCaCert = file_exists($certDir . '/ca.crt');
 $hasMtlsCert = file_exists($certDir . '/client.crt') && file_exists($certDir . '/client.key');
 $sessionFile = $certDir . '/session.json';
 $sessionJson = file_exists($sessionFile) ? json_decode((string) file_get_contents($sessionFile), true) : array();
-$hasSession = is_array($sessionJson) && (!empty($sessionJson['access_token']) || !empty($sessionJson['refresh_token']));
+$hasSession = is_array($sessionJson) && (!empty($sessionJson['cidpsso_token']) || !empty($sessionJson['access_token']) || !empty($sessionJson['refresh_token']));
 $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown');
 ?>
 
@@ -114,7 +114,7 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
 
         <div class="form-group">
             <label class="col-md-4 control-label">{{Session Status}}</label>
-            <div class="col-md-6">
+            <div class="col-md-6" id="geelyconnect_status_badges">
                 <?php if ($hasCaCert) : ?>
                     <span class="label label-success"><i class="fas fa-shield-alt"></i> {{CA Pinned}}</span>
                 <?php else : ?>
@@ -317,6 +317,45 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
         }
     }
 
+    function renderSessionStatusBadges(st) {
+        if (!st) {
+            return;
+        }
+        var html = '';
+        html += st.ca_pinned
+            ? '<span class="label label-success"><i class="fas fa-shield-alt"></i> {{CA Pinned}}</span> '
+            : '<span class="label label-warning"><i class="fas fa-exclamation-triangle"></i> {{CA Not Pinned}}</span> ';
+        html += st.mtls_provisioned
+            ? '<span class="label label-success"><i class="fas fa-check-circle"></i> {{mTLS Provisioned}}</span> '
+            : '<span class="label label-default"><i class="fas fa-info-circle"></i> {{mTLS Not Set}}</span> ';
+        html += st.has_session
+            ? '<span class="label label-success"><i class="fas fa-key"></i> {{Session Active}}</span> '
+            : '<span class="label label-default"><i class="fas fa-key"></i> {{No Session}}</span> ';
+        if (st.session_state === 'invalid') {
+            html += '<span class="label label-danger"><i class="fas fa-user-slash"></i> {{Session Invalidated — Repeat steps 4 and 5 to reconnect}}</span>';
+        }
+        $('#geelyconnect_status_badges').html(html);
+    }
+
+    function refreshAuthStatusBadges() {
+        $.ajax({
+            type: 'POST',
+            url: 'plugins/geelyconnect/core/ajax/geelyconnect.ajax.php',
+            data: {action: 'authStatus'},
+            dataType: 'json',
+            global: false,
+            success: function (data) {
+                if (data && data.state === 'ok' && data.result) {
+                    renderSessionStatusBadges(data.result);
+                }
+            }
+        });
+    }
+
+    $(function () {
+        refreshAuthStatusBadges();
+    });
+
     $('#bt_geelyconnect_fetch_ca').off('click').on('click', function () {
         $.ajax({
             type: 'POST',
@@ -335,6 +374,7 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                     return;
                 }
                 $('#geelyconnect_ca_fingerprint').text('Pinned ' + data.result.host + ' (SHA256: ' + data.result.sha256.substring(0, 16) + '...)');
+                refreshAuthStatusBadges();
                 $('#div_alert').showAlert({message: '{{Server CA certificate pinned securely. Please restart the daemon.}}', level: 'success'});
             }
         });
@@ -362,6 +402,7 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                     return;
                 }
                 $('#geelyconnect_ca_crt, #geelyconnect_client_crt, #geelyconnect_client_key, #geelyconnect_access_token, #geelyconnect_refresh_token').val('');
+                refreshAuthStatusBadges();
                 $('#div_alert').showAlert({message: '{{Certificates and tokens saved securely (0600). Restart the daemon to apply.}}', level: 'success'});
             }
         });
@@ -384,6 +425,7 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                     $('#div_alert').showAlert({message: data.result, level: 'danger'});
                     return;
                 }
+                refreshAuthStatusBadges();
                 $('#div_alert').showAlert({message: '{{All certificates and session tokens cleared.}}', level: 'success'});
             }
         });
@@ -761,6 +803,7 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
                     $('#div_alert').showAlert({message: data.result, level: 'danger'});
                     return;
                 }
+                refreshAuthStatusBadges();
                 $('#div_alert').showAlert({message: '{{mTLS client certificate generated and provisioned!}}', level: 'success'});
             }
         });
@@ -803,6 +846,8 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
     });
 
     $('#bt_geelyconnect_verify_otp').off('click').on('click', function () {
+        var $btn = $(this);
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> {{Verifying...}}');
         $.ajax({
             type: 'POST',
             url: 'plugins/geelyconnect/core/ajax/geelyconnect.ajax.php',
@@ -814,14 +859,18 @@ $sessionState = (string) config::byKey('session_state', 'geelyconnect', 'unknown
             },
             dataType: 'json',
             error: function (request, status, error) {
+                $btn.prop('disabled', false).html('<i class="fas fa-key"></i> {{Verify OTP}}');
                 handleAjaxError(request, status, error);
             },
             success: function (data) {
+                $btn.prop('disabled', false).html('<i class="fas fa-key"></i> {{Verify OTP}}');
                 if (data.state !== 'ok') {
                     $('#div_alert').showAlert({message: data.result, level: 'danger'});
                     return;
                 }
                 $('#geelyconnect_otp_input').val('');
+                refreshAuthStatusBadges();
+                setTimeout(refreshAuthStatusBadges, 3000);
                 $('#div_alert').showAlert({message: '{{OTP verified and mTLS certificate provisioned!}}', level: 'success'});
             }
         });

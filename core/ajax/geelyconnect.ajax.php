@@ -172,6 +172,7 @@ try {
                 @unlink($path);
             }
         }
+        config::remove('session_state', 'geelyconnect');
         ajax::success();
     }
 
@@ -218,7 +219,24 @@ try {
     }
 
     if ($action === 'authStatus') {
-        $result = geelyconnect::sendToDaemon(array('action' => 'auth_status'));
+        $certDir = geelyconnect::getCertDir();
+        $sessionFile = $certDir . '/session.json';
+        $sessionJson = file_exists($sessionFile) ? json_decode((string) file_get_contents($sessionFile), true) : array();
+        $fileHasSession = is_array($sessionJson) && (!empty($sessionJson['cidpsso_token']) || !empty($sessionJson['access_token']) || !empty($sessionJson['refresh_token']));
+        $result = array(
+            'has_session' => $fileHasSession,
+            'token_valid' => is_array($sessionJson) && !empty($sessionJson['jwt']) && !empty($sessionJson['jwt_exp']) && ((float) $sessionJson['jwt_exp'] > time()),
+            'mtls_provisioned' => file_exists($certDir . '/client.crt') && file_exists($certDir . '/client.key'),
+            'ca_pinned' => file_exists($certDir . '/ca.crt')
+        );
+        try {
+            $daemonResult = geelyconnect::sendToDaemon(array('action' => 'auth_status'));
+            if (is_array($daemonResult)) {
+                $result = array_merge($result, $daemonResult);
+            }
+        } catch (Exception $e) {
+            // Daemon not running; filesystem status fallback already populated.
+        }
         $result['session_state'] = (string) config::byKey('session_state', 'geelyconnect', 'unknown');
         ajax::success($result);
     }
